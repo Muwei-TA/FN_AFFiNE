@@ -166,7 +166,7 @@ const CloudWorkSpaceList = ({
 
   const handleSignIn = useAsyncCallback(async () => {
     globalDialogService.open('sign-in', {
-      server: environment.isSelfHosted ? undefined : server.baseUrl,
+      server: server.baseUrl,
     });
   }, [globalDialogService, server.baseUrl]);
 

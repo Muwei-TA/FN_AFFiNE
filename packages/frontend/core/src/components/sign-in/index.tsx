@@ -1,4 +1,8 @@
-import { DefaultServerService, type Server } from '@affine/core/modules/cloud';
+import {
+  DefaultServerService,
+  type Server,
+  ServersService,
+} from '@affine/core/modules/cloud';
 import type { AuthSessionStatus } from '@affine/core/modules/cloud/entities/session';
 import { FrameworkScope, useService } from '@toeverything/infra';
 import { useState } from 'react';
@@ -36,18 +40,23 @@ export const SignInPanel = ({
   initStep?: SignInStep | undefined;
   redirectUrl?: string;
 }) => {
-  const [state, setState] = useState<SignInState>({
-    step:
-      environment.isSelfHosted && !BUILD_CONFIG.isNative
-        ? 'signIn'
-        : initStep
-          ? initStep
-          : initialServerBaseUrl
-            ? 'addSelfhosted'
-            : 'signIn',
-    initialServerBaseUrl: initialServerBaseUrl,
+  const serversService = useService(ServersService);
+  const selfHostedWeb = environment.isSelfHosted && !BUILD_CONFIG.isNative;
+  const [state, setState] = useState<SignInState>(() => ({
+    step: selfHostedWeb
+      ? 'signIn'
+      : initStep
+        ? initStep
+        : initialServerBaseUrl
+          ? 'addSelfhosted'
+          : 'signIn',
+    server:
+      selfHostedWeb && initialServerBaseUrl
+        ? serversService.getServerByBaseUrl(initialServerBaseUrl)
+        : undefined,
+    initialServerBaseUrl,
     redirectUrl,
-  });
+  }));
 
   const defaultServerService = useService(DefaultServerService);
 
