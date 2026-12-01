@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+// @vitest-environment-options {"url":"https://nas-a.local"}
 import { Permission, WorkspaceMemberStatus } from '@affine/graphql';
 import {
   cleanup,
@@ -13,24 +14,32 @@ import { afterEach, expect, test, vi } from 'vitest';
 const {
   copyTextToClipboard,
   refreshMemberInvitation,
+  server,
+  serverToken,
   membersToken,
   permissionToken,
 } = vi.hoisted(() => ({
   copyTextToClipboard: vi.fn(),
   refreshMemberInvitation: vi.fn(),
+  server: { baseUrl: 'https://nas-b.local/affine' },
+  serverToken: class {},
   membersToken: class {},
   permissionToken: class {},
 }));
 
+vi.mock('@affine/core/modules/cloud', () => ({ ServerService: serverToken }));
 vi.mock('@affine/core/modules/permissions', () => ({
   WorkspaceMembersService: membersToken,
   WorkspacePermissionService: permissionToken,
 }));
 vi.mock('@toeverything/infra', () => ({
-  useService: (token: unknown) =>
-    token === membersToken
-      ? { refreshMemberInvitation }
-      : { permission: { canManageAdmins$: false } },
+  useService: (token: unknown) => {
+    if (token === serverToken) return { server };
+    if (token === membersToken) return { refreshMemberInvitation };
+    if (token === permissionToken)
+      return { permission: { canManageAdmins$: false } };
+    throw new Error('Unexpected service');
+  },
   useLiveData: (value: unknown) => value,
 }));
 vi.mock('@affine/component', () => ({
@@ -71,39 +80,45 @@ const expiredMember = {
 
 afterEach(() => {
   cleanup();
+  server.baseUrl = 'https://nas-b.local/affine';
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
 
-test('owner can copy an active invitation and rotate it before copying the replacement', async () => {
-  vi.stubGlobal('environment', { isSelfHosted: true, subPath: '' });
-  copyTextToClipboard.mockResolvedValue(true);
-  refreshMemberInvitation.mockResolvedValue({ inviteId: 'new-link' });
-  render(
-    <MemberOptions
-      member={activeMember}
-      isOwner
-      isAdmin={false}
-      openAssignModal={vi.fn()}
-      goToTeamBilling={vi.fn()}
-    />
-  );
-  fireEvent.click(
-    screen.getByRole('button', { name: 'com.affine.nas.invite.copy' })
-  );
-  expect(copyTextToClipboard).toHaveBeenCalledWith(
-    location.origin + '/invite/old-link'
-  );
-  fireEvent.click(
-    screen.getByRole('button', { name: 'com.affine.nas.invite.refresh' })
-  );
-  expect(refreshMemberInvitation).toHaveBeenCalledWith('user');
-  await waitFor(() =>
+test.each(['https://nas-b.local/affine', 'https://nas-b.local/affine///'])(
+  'owner copies active and rotated invitations from workspace server %s',
+  async baseUrl => {
+    server.baseUrl = baseUrl;
+    expect(window.location.origin).toBe('https://nas-a.local');
+    vi.stubGlobal('environment', { isSelfHosted: true, subPath: '/portal' });
+    copyTextToClipboard.mockResolvedValue(true);
+    refreshMemberInvitation.mockResolvedValue({ inviteId: 'new-link' });
+    render(
+      <MemberOptions
+        member={activeMember}
+        isOwner
+        isAdmin={false}
+        openAssignModal={vi.fn()}
+        goToTeamBilling={vi.fn()}
+      />
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: 'com.affine.nas.invite.copy' })
+    );
     expect(copyTextToClipboard).toHaveBeenCalledWith(
-      location.origin + '/invite/new-link'
-    )
-  );
-});
+      'https://nas-b.local/affine/invite/old-link'
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: 'com.affine.nas.invite.refresh' })
+    );
+    expect(refreshMemberInvitation).toHaveBeenCalledWith('user');
+    await waitFor(() =>
+      expect(copyTextToClipboard).toHaveBeenCalledWith(
+        'https://nas-b.local/affine/invite/new-link'
+      )
+    );
+  }
+);
 
 test('expired invitation hides copy and allows owner to refresh and copy the replacement', async () => {
   vi.stubGlobal('environment', { isSelfHosted: true, subPath: '' });
@@ -127,7 +142,7 @@ test('expired invitation hides copy and allows owner to refresh and copy the rep
   expect(refreshMemberInvitation).toHaveBeenCalledWith('user');
   await waitFor(() =>
     expect(copyTextToClipboard).toHaveBeenCalledWith(
-      location.origin + '/invite/refreshed-link'
+      'https://nas-b.local/affine/invite/refreshed-link'
     )
   );
 });

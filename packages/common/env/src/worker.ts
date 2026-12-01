@@ -1,8 +1,10 @@
 export function getWorkerUrl(name: string) {
-  return (
-    // NOTE: worker can not use publicPath because it must obey the same-origin policy
-    (environment.subPath || '/') +
-    'js/' +
-    `${name}-${BUILD_CONFIG.appVersion}.worker.js`
-  );
+  const asset = `/js/${name}-${BUILD_CONFIG.appVersion}.worker.js`;
+  const prefix = environment.subPath || environment.publicPath || '';
+  const path = prefix.replace(/\/+$/, '') + asset;
+  if (path.startsWith('/') && !path.startsWith('//')) return path;
+
+  // A CDN publicPath can serve other assets, but workers must stay same-origin.
+  const url = globalThis.location && new URL(path, location.href);
+  return url && url.origin === location.origin ? url.href : asset;
 }

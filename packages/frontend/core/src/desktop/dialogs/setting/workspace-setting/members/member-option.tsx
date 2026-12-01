@@ -1,4 +1,5 @@
 import { MenuItem, notify, useConfirmModal } from '@affine/component';
+import { ServerService } from '@affine/core/modules/cloud';
 import {
   type Member,
   WorkspaceMembersService,
@@ -27,6 +28,7 @@ export const MemberOptions = ({
   goToTeamBilling: () => void;
 }) => {
   const t = useI18n();
+  const { baseUrl } = useService(ServerService).server;
   const membersService = useService(WorkspaceMembersService);
   const permission = useService(WorkspacePermissionService).permission;
   const canManageAdmins = useLiveData(permission.canManageAdmins$);
@@ -205,13 +207,13 @@ export const MemberOptions = ({
   const copyInvitation = useCallback(
     async (inviteId: string) => {
       const copied = await copyTextToClipboard(
-        `${window.location.origin}${environment.subPath || ''}/invite/${inviteId}`
+        `${baseUrl.replace(/\/+$/, '')}/invite/${inviteId}`
       );
       if (copied)
         notify.success({ title: t['com.affine.nas.invite.copied']() });
       else notify.error({ title: t['com.affine.nas.invite.copy-failed']() });
     },
-    [t]
+    [baseUrl, t]
   );
 
   const refreshInvitation = useCallback(async () => {

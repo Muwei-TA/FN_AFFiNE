@@ -11,12 +11,7 @@ export abstract class WorkerOpRenderer<
   private initPromise: Promise<void> | null = null;
 
   protected constructor(workerName: string) {
-    const prefix = environment.subPath || '/';
-    // getWorkerUrl concatenates the deployment prefix and worker asset path.
-    const asset = getWorkerUrl(workerName).slice(prefix.length);
-    const worker = new Worker(
-      `${prefix.replace(/\/+$/, '')}/${asset.replace(/^\/+/, '')}`
-    );
+    const worker = new Worker(getWorkerUrl(workerName));
     super(worker);
     this.worker = worker;
   }
