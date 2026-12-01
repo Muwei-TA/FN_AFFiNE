@@ -2504,6 +2504,7 @@
   "com.affine.nas.password.changed": "Password changed",
   "com.affine.nas.password.mismatch": "Passwords do not match.",
   "com.affine.nas.password.ask-admin": "Ask a server administrator for a password reset link.",
+  "com.affine.nas.workspace-list.load-failed": "Could not load your workspace list.",
   "com.affine.nas.sign-in.account-required": "Sign in with an existing account or ask your administrator for an invitation or password reset link.",
   "error.INTERNAL_SERVER_ERROR": "An internal error occurred.",
   "error.NETWORK_ERROR": "Network error.",

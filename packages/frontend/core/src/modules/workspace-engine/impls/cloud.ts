@@ -81,6 +81,7 @@ import type {
   WorkspaceProfileInfo,
 } from '../../workspace';
 import { WorkspaceImpl } from '../../workspace/impls/workspace';
+import type { WorkspaceListStatus } from '../../workspace/providers/flavour';
 import { WorkspaceRepositoryService } from '../../workspace/services/repo';
 import { getWorkspaceProfileWorker } from './out-worker';
 
@@ -328,14 +329,19 @@ class CloudWorkspaceFlavourProvider implements WorkspaceFlavourProvider {
               if (!isEqual(this.workspaces$.value, sorted)) {
                 this.workspaces$.next(sorted);
               }
+              this.listStatus$.next('success');
             } else {
               this.workspaces$.next([]);
             }
           }),
           catchErrorInto(this.error$, err => {
+            this.listStatus$.next('error');
             logger.error('error to revalidate cloud workspaces', err);
           }),
-          onStart(() => this.isRevalidating$.next(true)),
+          onStart(() => {
+            this.listStatus$.next('pending');
+            this.isRevalidating$.next(true);
+          }),
           onComplete(() => this.isRevalidating$.next(false))
         );
       },
@@ -353,6 +359,7 @@ class CloudWorkspaceFlavourProvider implements WorkspaceFlavourProvider {
     )
   );
 
+  listStatus$ = new LiveData<WorkspaceListStatus>('pending');
   error$ = new LiveData<any>(null);
   isRevalidating$ = new LiveData(false);
   workspaces$ = new LiveData<WorkspaceMetadata[]>([]);

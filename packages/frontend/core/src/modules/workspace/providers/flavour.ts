@@ -17,6 +17,8 @@ export interface WorkspaceBlobSourceSession {
   get(blob: string): Promise<Blob | null>;
 }
 
+export type WorkspaceListStatus = 'pending' | 'success' | 'error';
+
 export interface WorkspaceFlavourProvider {
   flavour: string;
 
@@ -31,6 +33,9 @@ export interface WorkspaceFlavourProvider {
   ): Promise<WorkspaceMetadata>;
 
   workspaces$: LiveData<WorkspaceMetadata[]>;
+
+  /** Result of the current account's remote list query, independent of cached workspaces. */
+  listStatus$?: LiveData<WorkspaceListStatus>;
 
   /**
    * means the workspace list is loading. if it's true, the workspace page will show loading spinner.

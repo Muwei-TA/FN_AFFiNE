@@ -10063,6 +10063,10 @@ export function useAFFiNEI18N(): {
       */
     ["com.affine.nas.password.ask-admin"](): string;
     /**
+      * `Could not load your workspace list.`
+      */
+    ["com.affine.nas.workspace-list.load-failed"](): string;
+    /**
       * `Sign in with an existing account or ask your administrator for an invitation or password reset link.`
       */
     ["com.affine.nas.sign-in.account-required"](): string;

@@ -2672,5 +2672,6 @@
   "com.affine.nas.password.changed": "密码已修改",
   "com.affine.nas.password.mismatch": "两次输入的密码不一致。",
   "com.affine.nas.password.ask-admin": "请联系服务器管理员获取密码重置链接。",
+  "com.affine.nas.workspace-list.load-failed": "无法加载你的工作区列表。",
   "com.affine.nas.sign-in.account-required": "请使用已有账号登录，或向管理员索取邀请或密码重置链接。"
 }
