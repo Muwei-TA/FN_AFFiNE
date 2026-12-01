@@ -106,12 +106,17 @@ class CloudWorkspaceFlavourProvider implements WorkspaceFlavourProvider {
     this.authService = server.scope.get(AuthService);
     this.graphqlService = server.scope.get(GraphQLService);
     this.nbstoreService = server.scope.get(NbstoreService);
+    let accountId = this.authService.session.account$.value?.id;
     this.unsubscribeAccountChanged = this.server.scope.eventBus.on(
       AccountChanged,
-      () => {
-        this.server.scope
-          .get(WorkspaceRepositoryService)
-          .closeFlavour(this.flavour);
+      account => {
+        // Profile revalidation also emits AccountChanged for the same identity.
+        if (account?.id !== accountId) {
+          accountId = account?.id;
+          this.server.scope
+            .get(WorkspaceRepositoryService)
+            .closeFlavour(this.flavour);
+        }
         this.revalidate();
       }
     );
