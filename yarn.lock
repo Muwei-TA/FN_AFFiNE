@@ -16340,7 +16340,7 @@ __metadata:
 
 "affine-mcp-server@patch:affine-mcp-server@npm%3A3.16.0#~/.yarn/patches/affine-mcp-server-npm-3.16.0.patch":
   version: 3.16.0
-  resolution: "affine-mcp-server@patch:affine-mcp-server@npm%3A3.16.0#~/.yarn/patches/affine-mcp-server-npm-3.16.0.patch::version=3.16.0&hash=405ee3"
+  resolution: "affine-mcp-server@patch:affine-mcp-server@npm%3A3.16.0#~/.yarn/patches/affine-mcp-server-npm-3.16.0.patch::version=3.16.0&hash=079a94"
   dependencies:
     "@modelcontextprotocol/sdk": "npm:^1.32.2"
     cors: "npm:^2.8.6"
@@ -16357,7 +16357,7 @@ __metadata:
   bin:
     affine-mcp: bin/affine-mcp
     affine-mcp-http-proxy: bin/affine-mcp-http-proxy
-  checksum: 10/c19b76fdf7522c7fd42156e70810bffc8f3777609d96e24e395e62035a7170070171e23957c80079aecfaf20552ab568d03591d1850292e991ac28971e22c223
+  checksum: 10/45b946768ee8a5b5ef0d001c7e0f4276adcb5f517d0ef51db308ce38c6f62b5657de9def1840719ab352857eafe63884685af682790663496bd1ebd0c07e1fb2
   languageName: node
   linkType: hard
 

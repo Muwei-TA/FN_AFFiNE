@@ -14,6 +14,8 @@ import {
   countWorkspaceUsers,
   findUserActiveWorkspaceRoles,
   hasSharedWorkspace,
+  openInvitationFilter,
+  openInvitationSql,
   queryCompatRows,
   searchCompatRows,
   workspaceInvitationToCompat,
@@ -284,6 +286,7 @@ export class WorkspaceUserModel extends BaseModel {
           workspaceId,
           inviteeUserId: userId,
         },
+        ...openInvitationFilter(),
       },
     });
     if (invitation) {
@@ -304,6 +307,7 @@ export class WorkspaceUserModel extends BaseModel {
     const invitation = await this.db.workspaceInvitation.findFirst({
       where: {
         id,
+        ...openInvitationFilter(),
         inviteeUserId: {
           not: null,
         },
@@ -399,7 +403,7 @@ export class WorkspaceUserModel extends BaseModel {
         select: { workspaceId: true },
       }),
       this.db.workspaceInvitation.findMany({
-        where: { inviteeUserId: userId },
+        where: { inviteeUserId: userId, ...openInvitationFilter() },
         select: { workspaceId: true },
       }),
     ]);
@@ -488,7 +492,7 @@ export class WorkspaceUserModel extends BaseModel {
           wi.created_at AS created_at
         FROM workspace_invitations wi
         INNER JOIN users u ON u.id = wi.invitee_user_id
-        WHERE wi.workspace_id = ${workspaceId}
+        WHERE wi.workspace_id = ${workspaceId} AND ${openInvitationSql}
           ${keywordCondition}
       ) members
       ORDER BY created_at ASC, id ASC

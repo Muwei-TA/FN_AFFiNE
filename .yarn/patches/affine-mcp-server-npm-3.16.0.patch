@@ -303,6 +303,17 @@ diff --git a/dist/tools/blobStorage.js b/dist/tools/blobStorage.js
              key: z.string().min(1).describe("Blob key, or an affine://blob/<key> reference from an image or attachment block."),
              maxBytes: z.number().int().positive().max(MAX_GET_BLOB_MAX_BYTES).optional()
                  .describe(`Refuse blobs larger than this many bytes. Defaults to ${DEFAULT_GET_BLOB_MAX_BYTES}.`),
+@@ -460,7 +464,9 @@
+                 });
+             }
+             else {
+-                form.append("0", payload, { filename: safeFilename, contentType: mime });
++                // AFFiNE verifies the multipart filename against the bytes before committing the blob.
++                const key = createHash("sha256").update(payload).digest("base64url");
++                form.append("0", payload, { filename: key, contentType: mime });
+             }
+             const requestHeaders = buildMultipartHeaders(headers, form.getHeaders());
+             try {
 diff --git a/dist/ws.js b/dist/ws.js
 --- a/dist/ws.js
 +++ b/dist/ws.js

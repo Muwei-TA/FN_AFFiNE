@@ -47,6 +47,23 @@ fn seat_denial(reason: SeatDenialReason) -> napi::Error {
   })
 }
 
+async fn remove_closed_invitation(
+  tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+  workspace_id: &str,
+  user_id: &str,
+) -> super::RuntimeResult<()> {
+  sqlx::query(
+    "DELETE FROM workspace_invitations WHERE workspace_id=$1 AND invitee_user_id=$2 AND
+    (expires_at <= CURRENT_TIMESTAMP OR status IN ('revoked','declined','expired','accepted'))",
+  )
+  .bind(workspace_id)
+  .bind(user_id)
+  .execute(&mut **tx)
+  .await
+  .map_err(|error| RuntimeError::database("replace closed workspace invitation", error))?;
+  Ok(())
+}
+
 #[napi_derive::napi]
 impl BackendRuntime {
   #[napi]
@@ -91,7 +108,7 @@ impl BackendRuntime {
         SELECT 1 FROM workspace_members WHERE workspace_id=$1 AND user_id=$2 AND state='active'
         UNION ALL
         SELECT 1 FROM workspace_invitations WHERE workspace_id=$1 AND invitee_user_id=$2
-          AND status::text = ANY($3))"#,
+          AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP) AND status::text = ANY($3))"#,
     )
     .bind(&input.workspace_id)
     .bind(&input.target_user_id)
@@ -105,7 +122,7 @@ impl BackendRuntime {
       r#"SELECT
         (SELECT count(*) FROM workspace_members WHERE workspace_id=$1 AND state='active')
         + (SELECT count(*) FROM workspace_invitations WHERE workspace_id=$1
-          AND status::text = ANY($2))"#,
+          AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP) AND status::text = ANY($2))"#,
     )
     .bind(&input.workspace_id)
     .bind(chargeable_statuses.as_slice())
@@ -142,6 +159,7 @@ impl BackendRuntime {
       SeatOperationPlan::Deny(reason) => return Err(seat_denial(reason)),
       SeatOperationPlan::Mutate(_) => return Err(napi_error("invalid seat review plan")),
     };
+    remove_closed_invitation(&mut tx, &input.workspace_id, &input.target_user_id).await?;
     sqlx::query(
       r#"INSERT INTO workspace_invitations
         (id,workspace_id,invitee_user_id,inviter_user_id,requested_role,status,kind,created_at,updated_at)
@@ -219,7 +237,8 @@ impl BackendRuntime {
     };
     let invitation = sqlx::query(
       r#"SELECT id,requested_role::text AS requested_role,kind::text AS kind,status::text AS status
-         FROM workspace_invitations WHERE workspace_id=$1 AND invitee_user_id=$2 FOR UPDATE"#,
+         FROM workspace_invitations WHERE workspace_id=$1 AND invitee_user_id=$2
+           AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP) FOR UPDATE"#,
     )
     .bind(&input.workspace_id)
     .bind(&input.target_user_id)
@@ -235,7 +254,7 @@ impl BackendRuntime {
       r#"SELECT
         (SELECT count(*) FROM workspace_members WHERE workspace_id=$1 AND state='active')
         + (SELECT count(*) FROM workspace_invitations WHERE workspace_id=$1
-          AND status::text = ANY($2))"#,
+          AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP) AND status::text = ANY($2))"#,
     )
     .bind(&input.workspace_id)
     .bind(chargeable_statuses.as_slice())
@@ -411,7 +430,7 @@ impl BackendRuntime {
       r#"SELECT
         (SELECT count(*) FROM workspace_members WHERE workspace_id=$1 AND state='active')
         + (SELECT count(*) FROM workspace_invitations WHERE workspace_id=$1
-          AND status::text = ANY($2))"#,
+          AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP) AND status::text = ANY($2))"#,
     )
     .bind(&input.workspace_id)
     .bind(chargeable_statuses.as_slice())
@@ -426,7 +445,7 @@ impl BackendRuntime {
           UNION ALL
           SELECT 1 FROM workspace_invitations WHERE workspace_id=$1
             AND (invitee_user_id=$2 OR normalized_email=$3)
-            AND status::text = ANY($4))"#,
+            AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP) AND status::text = ANY($4))"#,
       )
       .bind(&input.workspace_id)
       .bind(user_id)
@@ -480,6 +499,7 @@ impl BackendRuntime {
     let mut reservations = Vec::with_capacity(targets.len());
     for (email, user_id) in targets {
       let invitation_id = Uuid::new_v4().to_string();
+      remove_closed_invitation(&mut tx, &input.workspace_id, &user_id).await?;
       sqlx::query(
         r#"INSERT INTO workspace_invitations
           (id,workspace_id,invitee_user_id,normalized_email,inviter_user_id,requested_role,status,kind,created_at,updated_at)

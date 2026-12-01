@@ -56,6 +56,17 @@ type WorkspaceUserCompatDb = Pick<
   'workspaceMember' | 'workspaceInvitation' | '$queryRaw'
 >;
 
+export function openInvitationFilter() {
+  return {
+    status: { in: ['pending', 'waiting_review', 'waiting_seat'] },
+    OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+  };
+}
+
+// Used by member listing, search and the administration panel (invitation alias wi).
+export const openInvitationSql = Prisma.sql`wi.status IN ('pending', 'waiting_review', 'waiting_seat')
+  AND (wi.expires_at IS NULL OR wi.expires_at > CURRENT_TIMESTAMP)`;
+
 export function workspaceMemberToCompat(
   member: WorkspaceMemberWithUser
 ): WorkspaceUserCompat {
@@ -175,7 +186,7 @@ export async function queryCompatRows(
         wi.created_at AS created_at
       FROM workspace_invitations wi
       INNER JOIN users u ON u.id = wi.invitee_user_id
-      WHERE wi.workspace_id = ${workspaceId}
+      WHERE wi.workspace_id = ${workspaceId} AND ${openInvitationSql}
     ) roles
     WHERE true
       ${after}
@@ -250,7 +261,7 @@ export async function searchCompatRows(
         wi.created_at AS created_at
       FROM workspace_invitations wi
       INNER JOIN users u ON u.id = wi.invitee_user_id
-      WHERE wi.workspace_id = ${workspaceId}
+      WHERE wi.workspace_id = ${workspaceId} AND ${openInvitationSql}
     ) roles
     WHERE ("userEmail" ILIKE ${`%${query}%`} OR "userName" ILIKE ${`%${query}%`})
       ${after}
@@ -269,7 +280,9 @@ export async function countWorkspaceUsers(
     db.workspaceMember.count({
       where: { workspaceId, state: 'active' },
     }),
-    db.workspaceInvitation.count({ where: { workspaceId } }),
+    db.workspaceInvitation.count({
+      where: { workspaceId, ...openInvitationFilter() },
+    }),
   ]);
   return members + invitations;
 }
@@ -285,9 +298,8 @@ export async function countChargedWorkspaceUsers(
     db.workspaceInvitation.count({
       where: {
         workspaceId,
-        status: {
-          not: 'waiting_review',
-        },
+        ...openInvitationFilter(),
+        status: { in: ['pending', 'waiting_seat'] },
       },
     }),
   ]);

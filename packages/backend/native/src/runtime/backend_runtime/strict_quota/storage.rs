@@ -85,7 +85,7 @@ impl BackendRuntime {
           r#"SELECT
           (SELECT count(*) FROM workspace_members WHERE workspace_id=$1 AND state='active')
           + (SELECT count(*) FROM workspace_invitations WHERE workspace_id=$1
-            AND status::text = ANY($2))"#,
+            AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP) AND status::text = ANY($2))"#,
         )
         .bind(&input.workspace_id)
         .bind(chargeable_statuses.as_slice())

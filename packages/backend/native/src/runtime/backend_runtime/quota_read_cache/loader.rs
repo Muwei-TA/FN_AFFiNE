@@ -164,7 +164,7 @@ async fn seat_usage(cache: &QuotaReadCache, workspace_id: &str) -> RuntimeResult
           r#"SELECT
             (SELECT COUNT(*)::int FROM workspace_members WHERE workspace_id=$1 AND state='active')
             + (SELECT COUNT(*)::int FROM workspace_invitations WHERE workspace_id=$1
-                AND status::text = ANY($2)) AS member_count"#,
+                AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP) AND status::text = ANY($2)) AS member_count"#,
         )
         .bind(workspace_id)
         .bind(chargeable_statuses.as_slice())

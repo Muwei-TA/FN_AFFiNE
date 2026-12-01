@@ -87,7 +87,7 @@ pub(super) async fn load_invite_activity(
         WHERE inviter_user_id = $1 AND accepted_at >= clock_timestamp() - interval '7 days'
       )::int AS actor_accepted_7d,
       COUNT(*) FILTER (
-        WHERE workspace_id = $2 AND status::text = ANY($3)
+        WHERE workspace_id = $2 AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP) AND status::text = ANY($3)
       )::int AS workspace_pending,
       COUNT(*) FILTER (
         WHERE workspace_id = $2 AND created_at >= clock_timestamp() - interval '7 days'
@@ -141,7 +141,7 @@ pub(super) async fn load_quota(
     r#"SELECT
       (SELECT count(*) FROM workspace_members WHERE workspace_id=$1 AND state='active')
       + (SELECT count(*) FROM workspace_invitations WHERE workspace_id=$1
-        AND status::text = ANY($2))"#,
+        AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP) AND status::text = ANY($2))"#,
   )
   .bind(workspace_id)
   .bind(chargeable_statuses.as_slice())

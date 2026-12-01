@@ -65,13 +65,9 @@ export class StaticFilesResolver implements OnModuleInit {
       [basePath + '/admin', basePath + '/admin/*path'],
       this.check.use,
       (_req, res) => {
-        res.sendFile(
-          join(
-            staticPath,
-            'admin',
-            env.selfhosted ? 'selfhost.html' : 'index.html'
-          )
-        );
+        res.sendFile(env.selfhosted ? 'selfhost.html' : 'index.html', {
+          root: join(staticPath, 'admin'),
+        });
       }
     );
     // END REGION
@@ -114,13 +110,9 @@ export class StaticFilesResolver implements OnModuleInit {
           ua: req.headers['user-agent'] ?? undefined,
         });
 
-      return res.sendFile(
-        join(
-          staticPath,
-          mobile ? 'mobile' : '',
-          env.selfhosted ? 'selfhost.html' : 'index.html'
-        )
-      );
+      return res.sendFile(env.selfhosted ? 'selfhost.html' : 'index.html', {
+        root: mobile ? join(staticPath, 'mobile') : staticPath,
+      });
     });
     // END REGION
   }

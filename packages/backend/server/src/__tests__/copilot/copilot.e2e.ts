@@ -533,11 +533,9 @@ test('one personal credential follows the caller across workspace membership cha
       );
       t.true(await acceptInviteById(app, id, inviteMembers[0].inviteId));
       t.is(
-        await app
-          .get(PrismaClient)
-          .workspaceMember.count({
-            where: { workspaceId: id, state: 'active' },
-          }),
+        await app.get(PrismaClient).workspaceMember.count({
+          where: { workspaceId: id, state: 'active' },
+        }),
         6
       );
     }
@@ -596,6 +594,19 @@ test('one personal credential follows the caller across workspace membership cha
     t.falsy(demote.error);
     t.false(await canManage(admins[0]));
     t.true(await canManage(admins[1]));
+    const content = 'personal attachment';
+    const upload = await call('upload_blob', {
+      workspaceId: first.id,
+      content,
+      filename: 'report.txt',
+      contentType: 'text/plain',
+    });
+    t.falsy(upload.error, JSON.stringify(upload.error));
+    t.falsy(upload.result.isError, JSON.stringify(upload.result.content));
+    t.like(upload.result.structuredContent, {
+      filename: 'report.txt',
+      key: createHash('sha256').update(content).digest('base64url'),
+    });
     const created = await call('create_doc', {
       workspaceId: first.id,
       title: 'MCP integration',
@@ -634,4 +645,33 @@ test('one personal credential follows the caller across workspace membership cha
     where: { workspaceId: shared.id, userId: user.id },
   });
   t.truthy((await call('list_members', { workspaceId: shared.id })).error);
+});
+
+test('expired and closed invitations are excluded from member lists and seat counts', async t => {
+  const { app } = t.context;
+  await app.signupV1();
+  const workspace = await createWorkspace(app);
+  const db = app.get(PrismaClient);
+  for (const [status, expiresAt] of [
+    ['waiting_seat', new Date(0)],
+    ['revoked', null],
+  ] as const) {
+    const invitee = await app.createUser();
+    await db.workspaceInvitation.create({
+      data: {
+        workspaceId: workspace.id,
+        inviteeUserId: invitee.id,
+        normalizedEmail: invitee.email,
+        kind: 'email',
+        status,
+        expiresAt,
+      },
+    });
+  }
+  const { workspace: snapshot } =
+    await app.gql(`query { workspace(id: "${workspace.id}") {
+    memberCount quota { memberCount } members { id } } }`);
+  t.is(snapshot.memberCount, 1);
+  t.is(snapshot.quota.memberCount, 1);
+  t.is(snapshot.members.length, 1);
 });
