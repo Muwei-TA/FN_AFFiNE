@@ -33,16 +33,19 @@ let server: ViteDevServer;
 let serverUrl: string;
 let browser: Browser;
 
-const typstRuntimeUrl = `/@fs/${resolve(
+const subPath = '/affine';
+const typstRuntimeUrl = `${subPath}/@fs/${resolve(
   'packages/frontend/core/src/modules/typst/renderer/runtime.ts'
 )}`;
-const svgUtilsUrl = `/@fs/${resolve(
+const svgUtilsUrl = `${subPath}/@fs/${resolve(
   'blocksuite/affine/shared/src/utils/svg.ts'
 )}`;
 
 beforeAll(async () => {
   server = await createServer({
     logLevel: 'silent',
+    base: subPath + '/',
+    publicDir: resolve('packages/frontend/core/public'),
     server: {
       host: '127.0.0.1',
       port: 0,
@@ -68,7 +71,10 @@ describe('typst preview integration', () => {
     const page = await browser.newPage();
 
     try {
-      await page.goto(serverUrl);
+      await page.addInitScript(subPath => {
+        globalThis.environment = { ...globalThis.environment, subPath };
+      }, subPath);
+      await page.goto(serverUrl + subPath + '/');
 
       const result = await page.evaluate(
         async ({ code, svgUtilsUrl, typstRuntimeUrl }) => {
@@ -82,16 +88,14 @@ describe('typst preview integration', () => {
               browserImport<{
                 renderTypstSvgWithOptions: (
                   code: string,
-                  options: { fontUrls: string[] }
+                  options: undefined
                 ) => Promise<{ svg: string }>;
               }>(typstRuntimeUrl),
               browserImport<{
                 sanitizeSvg: (svg: string) => string;
               }>(svgUtilsUrl),
             ]);
-          const { svg: raw } = await renderTypstSvgWithOptions(code, {
-            fontUrls: [],
-          });
+          const { svg: raw } = await renderTypstSvgWithOptions(code, undefined);
           const sanitized = sanitizeSvg(raw);
           const parse = (svg: string) =>
             new DOMParser().parseFromString(svg, 'image/svg+xml');

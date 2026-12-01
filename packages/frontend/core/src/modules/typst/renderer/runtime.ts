@@ -1,31 +1,9 @@
 import { $typst, type BeforeBuildFn, loadFonts } from '@myriaddreamin/typst.ts';
 
+import { getDefaultTypstFontUrls } from './fonts';
 import type { TypstRenderOptions } from './types';
 
-export const DEFAULT_TYPST_FONT_URLS = [
-  '/fonts/Inter-Regular.woff2',
-  '/fonts/Inter-SemiBold.woff2',
-  '/fonts/Inter-Italic.woff2',
-  '/fonts/Inter-SemiBoldItalic.woff2',
-  '/fonts/NotoSansCJKsc-Regular.otf',
-  '/fonts/typst/DejaVuSansMono-Bold.ttf',
-  '/fonts/typst/DejaVuSansMono-BoldOblique.ttf',
-  '/fonts/typst/DejaVuSansMono-Oblique.ttf',
-  '/fonts/typst/DejaVuSansMono.ttf',
-  '/fonts/typst/LibertinusSerif-Bold.otf',
-  '/fonts/typst/LibertinusSerif-BoldItalic.otf',
-  '/fonts/typst/LibertinusSerif-Italic.otf',
-  '/fonts/typst/LibertinusSerif-Regular.otf',
-  '/fonts/typst/LibertinusSerif-Semibold.otf',
-  '/fonts/typst/LibertinusSerif-SemiboldItalic.otf',
-  '/fonts/typst/NewCM10-Bold.otf',
-  '/fonts/typst/NewCM10-BoldItalic.otf',
-  '/fonts/typst/NewCM10-Italic.otf',
-  '/fonts/typst/NewCM10-Regular.otf',
-  '/fonts/typst/NewCMMath-Bold.otf',
-  '/fonts/typst/NewCMMath-Book.otf',
-  '/fonts/typst/NewCMMath-Regular.otf',
-] as const;
+export const DEFAULT_TYPST_FONT_URLS = getDefaultTypstFontUrls();
 
 export const DEFAULT_TYPST_RENDER_OPTIONS: TypstRenderOptions = {
   fontUrls: [...DEFAULT_TYPST_FONT_URLS],
