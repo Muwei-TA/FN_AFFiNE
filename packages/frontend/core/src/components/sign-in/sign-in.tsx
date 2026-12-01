@@ -14,7 +14,7 @@ import {
   ServerService,
 } from '@affine/core/modules/cloud';
 import type { AuthSessionStatus } from '@affine/core/modules/cloud/entities/session';
-import { ServerDeploymentType } from '@affine/graphql';
+import { ServerDeploymentType, ServerFeature } from '@affine/graphql';
 import { Trans, useI18n } from '@affine/i18n';
 import {
   ArrowRightBigIcon,
@@ -65,6 +65,11 @@ export const SignInStep = ({
       c => c.type === ServerDeploymentType.Selfhosted
     )
   );
+  const mailConfigured = useLiveData(
+    serverService.server.config$.selector(c =>
+      c.features.includes(ServerFeature.Mail)
+    )
+  );
   const signInServerName = isSelfhosted
     ? getSelfHostedServerName(serverName)
     : serverName;
@@ -99,7 +104,8 @@ export const SignInStep = ({
     try {
       const { methods } = await authService.checkUserByEmail(email);
       const hasPassword = methods.password.available;
-      const canUseMagicLink = methods.magicLink.available;
+      const canUseMagicLink =
+        methods.magicLink.available && (!isSelfhosted || mailConfigured);
 
       if (hasPassword) {
         changeState(prev => ({
@@ -118,7 +124,9 @@ export const SignInStep = ({
       } else {
         notify.error({
           title: 'Failed to sign in',
-          message: 'This email is not available for sign in.',
+          message: isSelfhosted
+            ? t['com.affine.nas.sign-in.account-required']()
+            : 'This email is not available for sign in.',
         });
       }
     } catch (err: any) {
@@ -132,7 +140,7 @@ export const SignInStep = ({
     }
 
     setIsMutating(false);
-  }, [authService, changeState, email]);
+  }, [authService, changeState, email, isSelfhosted, mailConfigured, t]);
 
   const onAddSelfhosted = useCallback(() => {
     changeState(prev => ({
@@ -244,7 +252,7 @@ export const SignInStep = ({
           </>
         )}
       </AuthContent>
-      {isSelfhosted && (
+      {isSelfhosted && !environment.isSelfHosted && (
         <AuthFooter>
           <Back changeState={changeState} />
         </AuthFooter>

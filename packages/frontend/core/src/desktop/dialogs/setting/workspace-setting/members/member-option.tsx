@@ -4,6 +4,7 @@ import {
   WorkspaceMembersService,
   WorkspacePermissionService,
 } from '@affine/core/modules/permissions';
+import { copyTextToClipboard } from '@affine/core/utils/clipboard';
 import { Permission, WorkspaceMemberStatus } from '@affine/graphql';
 import { useI18n } from '@affine/i18n';
 import { useLiveData, useService } from '@toeverything/infra';
@@ -191,6 +192,36 @@ export const MemberOptions = ({
     });
   }, [goToTeamBilling, isOwner, openConfirmModal, t]);
 
+  const canShareInvite =
+    environment.isSelfHosted &&
+    (isAdmin || isOwner) &&
+    member.status === WorkspaceMemberStatus.Pending &&
+    !!member.inviteId;
+
+  const copyInvitation = useCallback(
+    async (inviteId: string) => {
+      const copied = await copyTextToClipboard(
+        `${window.location.origin}${environment.subPath || ''}/invite/${inviteId}`
+      );
+      if (copied)
+        notify.success({ title: t['com.affine.nas.invite.copied']() });
+      else notify.error({ title: t['com.affine.nas.invite.copy-failed']() });
+    },
+    [t]
+  );
+
+  const refreshInvitation = useCallback(async () => {
+    try {
+      const result = await membersService.refreshMemberInvitation(member.id);
+      if (result.inviteId) await copyInvitation(result.inviteId);
+    } catch (error) {
+      notify.error({
+        title: t['com.affine.nas.invite.refresh-failed'](),
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }, [copyInvitation, member.id, membersService, t]);
+
   const operationButtonInfo = useMemo(() => {
     return [
       {
@@ -280,6 +311,16 @@ export const MemberOptions = ({
 
   return (
     <>
+      {canShareInvite && (
+        <>
+          <MenuItem onSelect={() => void copyInvitation(member.inviteId)}>
+            {t['com.affine.nas.invite.copy']()}
+          </MenuItem>
+          <MenuItem onSelect={() => void refreshInvitation()}>
+            {t['com.affine.nas.invite.refresh']()}
+          </MenuItem>
+        </>
+      )}
       {operationButtonInfo.map(item =>
         item.show ? (
           <MenuItem key={item.label} onSelect={item.onClick}>

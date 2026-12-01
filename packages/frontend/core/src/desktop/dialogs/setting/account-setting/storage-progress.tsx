@@ -13,7 +13,7 @@ import * as styles from './storage-progress.css';
 
 export interface StorageProgressProgress {
   upgradable?: boolean;
-  onUpgrade: () => void;
+  onUpgrade?: () => void;
 }
 
 enum ButtonType {
@@ -91,7 +91,7 @@ export const StorageProgress = ({ onUpgrade }: StorageProgressProgress) => {
         </div>
       </div>
 
-      {hasPaymentFeature ? (
+      {hasPaymentFeature && onUpgrade ? (
         <Tooltip
           options={{ hidden: percent < 100 }}
           content={

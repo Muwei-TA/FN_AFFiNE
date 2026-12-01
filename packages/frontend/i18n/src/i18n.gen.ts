@@ -9981,6 +9981,92 @@ export function useAFFiNEI18N(): {
       */
     ["com.affine.nas.migrate.failed"](): string;
     /**
+      * `Workspace invitation`
+      */
+    ["com.affine.nas.invite.title"](): string;
+    /**
+      * `Join {{workspace}}`
+      */
+    ["com.affine.nas.invite.join"](options: {
+        readonly workspace: string;
+    }): string;
+    /**
+      * `Checking your invitation…`
+      */
+    ["com.affine.nas.invite.loading"](): string;
+    /**
+      * `This invitation has expired. Ask a workspace administrator for a new link.`
+      */
+    ["com.affine.nas.invite.expired"](): string;
+    /**
+      * `This invitation link is invalid or no longer available.`
+      */
+    ["com.affine.nas.invite.invalid"](): string;
+    /**
+      * `Create account`
+      */
+    ["com.affine.nas.invite.register"](): string;
+    /**
+      * `Already have an account? Sign in`
+      */
+    ["com.affine.nas.invite.existing-account"](): string;
+    /**
+      * `Expired`
+      */
+    ["com.affine.nas.invite.expired-label"](): string;
+    /**
+      * `Copy invitation link`
+      */
+    ["com.affine.nas.invite.copy"](): string;
+    /**
+      * `Invitation link copied`
+      */
+    ["com.affine.nas.invite.copied"](): string;
+    /**
+      * `Could not copy invitation link`
+      */
+    ["com.affine.nas.invite.copy-failed"](): string;
+    /**
+      * `Refresh invitation link`
+      */
+    ["com.affine.nas.invite.refresh"](): string;
+    /**
+      * `Could not refresh invitation link`
+      */
+    ["com.affine.nas.invite.refresh-failed"](): string;
+    /**
+      * `Existing users receive an in-app invitation. Copy a link from the member list to share it. Links are valid for 7 days.`
+      */
+    ["com.affine.nas.invite.sent"](): string;
+    /**
+      * `Current password`
+      */
+    ["com.affine.nas.password.current"](): string;
+    /**
+      * `New password`
+      */
+    ["com.affine.nas.password.new"](): string;
+    /**
+      * `Confirm new password`
+      */
+    ["com.affine.nas.password.confirm"](): string;
+    /**
+      * `Password changed`
+      */
+    ["com.affine.nas.password.changed"](): string;
+    /**
+      * `Passwords do not match.`
+      */
+    ["com.affine.nas.password.mismatch"](): string;
+    /**
+      * `Ask a server administrator for a password reset link.`
+      */
+    ["com.affine.nas.password.ask-admin"](): string;
+    /**
+      * `Sign in with an existing account or ask your administrator for an invitation or password reset link.`
+      */
+    ["com.affine.nas.sign-in.account-required"](): string;
+    /**
       * `An internal error occurred.`
       */
     ["error.INTERNAL_SERVER_ERROR"](): string;

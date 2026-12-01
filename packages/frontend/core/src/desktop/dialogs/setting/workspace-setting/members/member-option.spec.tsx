@@ -1,0 +1,120 @@
+// @vitest-environment happy-dom
+import { Permission, WorkspaceMemberStatus } from '@affine/graphql';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { afterEach, expect, test, vi } from 'vitest';
+
+const {
+  copyTextToClipboard,
+  refreshMemberInvitation,
+  membersToken,
+  permissionToken,
+} = vi.hoisted(() => ({
+  copyTextToClipboard: vi.fn(),
+  refreshMemberInvitation: vi.fn(),
+  membersToken: class {},
+  permissionToken: class {},
+}));
+
+vi.mock('@affine/core/modules/permissions', () => ({
+  WorkspaceMembersService: membersToken,
+  WorkspacePermissionService: permissionToken,
+}));
+vi.mock('@toeverything/infra', () => ({
+  useService: (token: unknown) =>
+    token === membersToken
+      ? { refreshMemberInvitation }
+      : { permission: { canManageAdmins$: false } },
+  useLiveData: (value: unknown) => value,
+}));
+vi.mock('@affine/component', () => ({
+  MenuItem: ({
+    onSelect,
+    children,
+  }: {
+    onSelect: () => void;
+    children: ReactNode;
+  }) => <button onClick={onSelect}>{children}</button>,
+  notify: { success: vi.fn(), error: vi.fn() },
+  useConfirmModal: () => ({ openConfirmModal: vi.fn() }),
+}));
+vi.mock('@affine/core/utils/clipboard', () => ({ copyTextToClipboard }));
+vi.mock('@affine/i18n', () => ({
+  useI18n: () => new Proxy({}, { get: (_target, name) => () => String(name) }),
+}));
+
+import { MemberOptions } from './member-option';
+
+const member = {
+  id: 'user',
+  name: 'User',
+  email: 'user@example.com',
+  avatarUrl: null,
+  emailVerified: null,
+  permission: Permission.Collaborator,
+  role: Permission.Collaborator,
+  inviteId: 'old-link',
+  invitationExpiresAt: '2020-01-01T00:00:00Z',
+  status: WorkspaceMemberStatus.Pending,
+};
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+
+test('owner can copy an invitation and rotate it before copying the replacement', async () => {
+  vi.stubGlobal('environment', { isSelfHosted: true, subPath: '' });
+  copyTextToClipboard.mockResolvedValue(true);
+  refreshMemberInvitation.mockResolvedValue({ inviteId: 'new-link' });
+  render(
+    <MemberOptions
+      member={member}
+      isOwner
+      isAdmin={false}
+      openAssignModal={vi.fn()}
+      goToTeamBilling={vi.fn()}
+    />
+  );
+  fireEvent.click(
+    screen.getByRole('button', { name: 'com.affine.nas.invite.copy' })
+  );
+  expect(copyTextToClipboard).toHaveBeenCalledWith(
+    location.origin + '/invite/old-link'
+  );
+  fireEvent.click(
+    screen.getByRole('button', { name: 'com.affine.nas.invite.refresh' })
+  );
+  expect(refreshMemberInvitation).toHaveBeenCalledWith('user');
+  await waitFor(() =>
+    expect(copyTextToClipboard).toHaveBeenCalledWith(
+      location.origin + '/invite/new-link'
+    )
+  );
+});
+
+test('a regular member cannot copy or refresh another invitation', () => {
+  vi.stubGlobal('environment', { isSelfHosted: true, subPath: '' });
+  render(
+    <MemberOptions
+      member={member}
+      isOwner={false}
+      isAdmin={false}
+      openAssignModal={vi.fn()}
+      goToTeamBilling={vi.fn()}
+    />
+  );
+  expect(
+    screen.queryByRole('button', { name: 'com.affine.nas.invite.copy' })
+  ).toBeNull();
+  expect(
+    screen.queryByRole('button', { name: 'com.affine.nas.invite.refresh' })
+  ).toBeNull();
+});

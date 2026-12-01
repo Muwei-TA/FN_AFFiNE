@@ -222,7 +222,9 @@ export const CloudWorkspaceMembersPanel = ({
             title: t['com.affine.payment.member.team.invite.notify.title']({
               count: results.length.toString(),
             }),
-            message: t['Invitation sent hint'](),
+            message: environment.isSelfHosted
+              ? t['com.affine.nas.invite.sent']()
+              : t['Invitation sent hint'](),
           });
           setOpenInvite(false);
           membersService.members.revalidate();

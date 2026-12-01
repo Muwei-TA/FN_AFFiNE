@@ -32,6 +32,18 @@ export interface DeviceAuthSession {
   current: boolean;
 }
 
+export type InviteSignupPreflight =
+  | { valid: false; expired?: boolean }
+  | { valid: true; workspaceName: string; kind: 'link' }
+  | {
+      valid: true;
+      workspaceName: string;
+      kind: 'email';
+      email: string;
+      registeredWithPassword: boolean;
+      requiresExistingAccount: boolean;
+    };
+
 function csrfHeader(): Record<string, string> {
   if (typeof document === 'undefined') return {};
   const prefix = 'affine_csrf_token=';
@@ -278,6 +290,39 @@ export class AuthService extends Service {
       });
       throw e;
     }
+  }
+
+  async preflightInvite(inviteId: string, signal?: AbortSignal) {
+    const response = await this.fetchService.fetch(
+      `/api/auth/invite/${encodeURIComponent(inviteId)}`,
+      { signal }
+    );
+    return (await response.json()) as InviteSignupPreflight;
+  }
+
+  async signUpWithInvite(input: {
+    inviteId: string;
+    email: string;
+    name: string;
+    password: string;
+  }) {
+    await this.fetchService.fetch('/api/auth/sign-up-with-invite', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+    await this.session.revalidateOnce();
+  }
+
+  async changePasswordWithCurrent(
+    currentPassword: string,
+    newPassword: string
+  ) {
+    await this.fetchService.fetch('/api/auth/change-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...csrfHeader() },
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
   }
 
   async signOut() {

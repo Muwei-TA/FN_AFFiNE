@@ -254,7 +254,10 @@ const getMemberStatus = (member: Member): I18nString => {
     case WorkspaceMemberStatus.NeedMoreSeatAndReview:
       return 'insufficient-team-seat';
     case WorkspaceMemberStatus.Pending:
-      return 'Pending';
+      return member.invitationExpiresAt &&
+        Date.parse(member.invitationExpiresAt) <= Date.now()
+        ? 'com.affine.nas.invite.expired-label'
+        : 'Pending';
     case WorkspaceMemberStatus.UnderReview:
       return 'Under-Review';
     case WorkspaceMemberStatus.AllocatingSeat:

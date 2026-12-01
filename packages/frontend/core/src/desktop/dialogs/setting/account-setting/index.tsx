@@ -11,7 +11,11 @@ import { useAsyncCallback } from '@affine/core/components/hooks/affine-async-hoo
 import { useCatchEventCallback } from '@affine/core/components/hooks/use-catch-event-hook';
 import { Upload } from '@affine/core/components/pure/file-upload';
 import { GlobalDialogService } from '@affine/core/modules/dialogs';
-import { SubscriptionPlan } from '@affine/graphql';
+import {
+  ServerDeploymentType,
+  ServerFeature,
+  SubscriptionPlan,
+} from '@affine/graphql';
 import { useI18n } from '@affine/i18n';
 import { track } from '@affine/track';
 import { ArrowRightSmallIcon, CameraIcon } from '@blocksuite/icons/rc';
@@ -170,7 +174,9 @@ const StoragePanel = ({
       desc=""
       spreadCol={false}
     >
-      <StorageProgress onUpgrade={onUpgrade} />
+      <StorageProgress
+        onUpgrade={environment.isSelfHosted ? undefined : onUpgrade}
+      />
     </SettingRow>
   );
 };
@@ -294,6 +300,11 @@ export const AccountSetting = ({
     GlobalDialogService,
   });
   const serverFeatures = useLiveData(serverService.server.features$);
+  const config = useLiveData(serverService.server.config$);
+  const nasWithoutMail =
+    !BUILD_CONFIG.isNative &&
+    config.type === ServerDeploymentType.Selfhosted &&
+    !config.features.includes(ServerFeature.Mail);
   const t = useI18n();
   const session = authService.session;
   useEffect(() => {
@@ -341,15 +352,21 @@ export const AccountSetting = ({
           name={t['com.affine.settings.email']()}
           desc={account.email}
         >
-          <Button onClick={onChangeEmail}>
-            {account.info?.emailVerified
-              ? t['com.affine.settings.email.action.change']()
-              : t['com.affine.settings.email.action.verify']()}
-          </Button>
+          {!nasWithoutMail && (
+            <Button onClick={onChangeEmail}>
+              {account.info?.emailVerified
+                ? t['com.affine.settings.email.action.change']()
+                : t['com.affine.settings.email.action.verify']()}
+            </Button>
+          )}
         </SettingRow>
         <SettingRow
           name={t['com.affine.settings.password']()}
-          desc={t['com.affine.settings.password.message']()}
+          desc={
+            nasWithoutMail && !hasPassword
+              ? t['com.affine.nas.password.ask-admin']()
+              : t['com.affine.settings.password.message']()
+          }
         >
           <Button onClick={onPasswordButtonClick}>
             {hasPassword

@@ -42,13 +42,18 @@ const MembersPanelLocal = ({
   const t = useI18n();
   return (
     <div className={styles.localMembersPanel}>
-      <Tooltip content={t['com.affine.settings.member-tooltip']()}>
-        <div className={styles.fakeWrapper}>
-          <SettingRow name={`${t['Members']()} (0)`} desc={t['Members hint']()}>
-            <Button>{t['Invite Members']()}</Button>
-          </SettingRow>
-        </div>
-      </Tooltip>
+      {!environment.isSelfHosted && (
+        <Tooltip content={t['com.affine.settings.member-tooltip']()}>
+          <div className={styles.fakeWrapper}>
+            <SettingRow
+              name={`${t['Members']()} (0)`}
+              desc={t['Members hint']()}
+            >
+              <Button>{t['Invite Members']()}</Button>
+            </SettingRow>
+          </div>
+        </Tooltip>
+      )}
       <EnableCloudPanel onCloseSetting={onCloseSetting} />
     </div>
   );

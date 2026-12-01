@@ -18,10 +18,14 @@ import { Unreachable } from '@affine/env/constant';
 import {
   sendChangePasswordEmailMutation,
   sendSetPasswordEmailMutation,
+  ServerDeploymentType,
+  ServerFeature,
 } from '@affine/graphql';
 import { useI18n } from '@affine/i18n';
 import { useLiveData, useService } from '@toeverything/infra';
 import { useEffect, useState } from 'react';
+
+import { CurrentPasswordForm } from './current-password-form';
 
 export const ChangePasswordDialog = ({
   close,
@@ -52,7 +56,12 @@ export const ChangePasswordDialog = ({
   const passwordLimits = useLiveData(
     server.credentialsRequirement$.map(r => r?.password)
   );
-  const serverName = useLiveData(server.config$.selector(c => c.serverName));
+  const config = useLiveData(server.config$);
+  const serverName = config.serverName;
+  const directChange =
+    !BUILD_CONFIG.isNative &&
+    config.type === ServerDeploymentType.Selfhosted &&
+    !config.features.includes(ServerFeature.Mail);
 
   useEffect(() => {
     if (!account) {
@@ -121,33 +130,55 @@ export const ChangePasswordDialog = ({
         }
       />
       <AuthContent>
-        <p>
-          {hasPassword
-            ? t['com.affine.auth.reset.password.message']()
-            : t['com.affine.auth.set.password.message']({
-                min: String(passwordLimits.minLength),
-                max: String(passwordLimits.maxLength),
-              })}
-        </p>
-        <AuthInput
-          label={t['com.affine.settings.email']()}
-          disabled={true}
-          value={email}
-        />
-        <Button
-          variant="primary"
-          size="extraLarge"
-          style={{ width: '100%' }}
-          disabled={hasSentEmail}
-          loading={loading}
-          onClick={onSendEmail}
-        >
-          {hasSentEmail
-            ? t['com.affine.auth.sent']()
-            : hasPassword
-              ? t['com.affine.auth.send.reset.password.link']()
-              : t['com.affine.auth.send.set.password.link']()}
-        </Button>
+        {directChange ? (
+          hasPassword ? (
+            <CurrentPasswordForm
+              limits={passwordLimits}
+              onChangePassword={async (currentPassword, newPassword) => {
+                await authService.changePasswordWithCurrent(
+                  currentPassword,
+                  newPassword
+                );
+                notify.success({
+                  title: t['com.affine.nas.password.changed'](),
+                });
+                close();
+              }}
+            />
+          ) : (
+            <p>{t['com.affine.nas.password.ask-admin']()}</p>
+          )
+        ) : (
+          <>
+            <p>
+              {hasPassword
+                ? t['com.affine.auth.reset.password.message']()
+                : t['com.affine.auth.set.password.message']({
+                    min: String(passwordLimits.minLength),
+                    max: String(passwordLimits.maxLength),
+                  })}
+            </p>
+            <AuthInput
+              label={t['com.affine.settings.email']()}
+              disabled={true}
+              value={email}
+            />
+            <Button
+              variant="primary"
+              size="extraLarge"
+              style={{ width: '100%' }}
+              disabled={hasSentEmail}
+              loading={loading}
+              onClick={onSendEmail}
+            >
+              {hasSentEmail
+                ? t['com.affine.auth.sent']()
+                : hasPassword
+                  ? t['com.affine.auth.send.reset.password.link']()
+                  : t['com.affine.auth.send.set.password.link']()}
+            </Button>
+          </>
+        )}
       </AuthContent>
     </Modal>
   );

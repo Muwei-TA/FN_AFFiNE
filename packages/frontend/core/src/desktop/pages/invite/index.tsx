@@ -20,6 +20,7 @@ import {
   useNavigateHelper,
 } from '../../../components/hooks/use-navigate-helper';
 import { AuthService, InvitationService } from '../../../modules/cloud';
+import { InviteAuthForm } from './invite-auth-form';
 
 const AcceptInvite = ({ inviteId: targetInviteId }: { inviteId: string }) => {
   const { jumpToPage } = useNavigateHelper();
@@ -90,10 +91,12 @@ const AcceptInvite = ({ inviteId: targetInviteId }: { inviteId: string }) => {
     setSwitchingAccount(true);
     try {
       await authService.signOut();
-      navigateHelper.jumpToSignIn(
-        `/invite/${targetInviteId}`,
-        RouteLogic.REPLACE
-      );
+      if (!environment.isSelfHosted) {
+        navigateHelper.jumpToSignIn(
+          `/invite/${targetInviteId}`,
+          RouteLogic.REPLACE
+        );
+      }
     } finally {
       setSwitchingAccount(false);
     }
@@ -191,7 +194,11 @@ export const Component = () => {
   const { jumpToSignIn } = useNavigateHelper();
 
   useEffect(() => {
-    if (loginStatus === 'unauthenticated' && !isRevalidating) {
+    if (
+      !environment.isSelfHosted &&
+      loginStatus === 'unauthenticated' &&
+      !isRevalidating
+    ) {
       // We can not pass function to navigate state, so we need to save it in atom
       jumpToSignIn(`/invite/${params.inviteId}`, RouteLogic.REPLACE);
     }
@@ -203,6 +210,10 @@ export const Component = () => {
 
   if (loginStatus === 'authenticated') {
     return <AcceptInvite inviteId={params.inviteId} />;
+  }
+
+  if (environment.isSelfHosted && !isRevalidating) {
+    return <InviteAuthForm key={params.inviteId} inviteId={params.inviteId} />;
   }
 
   return null;

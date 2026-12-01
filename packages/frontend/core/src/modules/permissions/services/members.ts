@@ -38,6 +38,15 @@ export class WorkspaceMembersService extends Service {
     );
   }
 
+  async refreshMemberInvitation(userId: string) {
+    const result = await this.store.refreshMemberInvitation(
+      this.workspaceService.workspace.id,
+      userId
+    );
+    this.members.revalidate();
+    return result;
+  }
+
   async revokeMember(userId: string) {
     return await this.store.revokeMemberPermission(
       this.workspaceService.workspace.id,

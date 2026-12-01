@@ -5,6 +5,7 @@ import {
   inviteByEmailsMutation,
   type Permission,
   revokeInviteLinkMutation,
+  refreshMemberInvitationMutation,
   revokeMemberPermissionMutation,
   type WorkspaceInviteLinkExpireTime,
 } from '@affine/graphql';
@@ -89,6 +90,16 @@ export class WorkspaceMembersStore extends Store {
       context: { signal },
     });
     return revoke.revokeInviteLink;
+  }
+
+  async refreshMemberInvitation(workspaceId: string, userId: string) {
+    const server = this.workspaceServerService.server;
+    if (!server) throw new Error('No Server');
+    const { refreshMemberInvitation } = await server.gql({
+      query: refreshMemberInvitationMutation,
+      variables: { workspaceId, userId },
+    });
+    return refreshMemberInvitation;
   }
 
   async revokeMemberPermission(
