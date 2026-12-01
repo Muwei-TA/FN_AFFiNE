@@ -1,0 +1,220 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+
+app=${TRIM_APPDEST:?}
+data=${TRIM_PKGVAR:?}
+run="$data/run"
+logs="$data/logs"
+runtime="$app/runtime"
+server="$app/server"
+pg="$runtime/pg/usr/lib/postgresql/16/bin"
+pgdata="$data/postgres"
+node="$runtime/bin/node"
+redis="$runtime/bin/redis-server"
+redis_cli="$runtime/bin/redis-cli"
+redis_port=${AFFINE_FNOS_REDIS_PORT:-16379}
+port=${AFFINE_SERVER_PORT:-13010}
+listen_addr=${LISTEN_ADDR:-0.0.0.0}
+
+pg_command() {
+  local command=$1
+  shift
+  LD_LIBRARY_PATH="$runtime/pg/deps" "$pg/$command" "$@"
+}
+
+pg_running() {
+  pg_command pg_ctl -D "$pgdata" status >/dev/null 2>&1
+}
+
+pid_for() {
+  local pid
+  read -r pid < "$1" 2>/dev/null &&
+    [[ $pid =~ ^[1-9][0-9]*$ && /proc/$pid/exe -ef $2 ]] &&
+    printf '%s\n' "$pid"
+}
+
+running() {
+  pid_for "$run/server.pid" "$node" >/dev/null 2>&1 &&
+    pid_for "$run/redis.pid" "$redis" >/dev/null 2>&1 &&
+    pg_running
+}
+
+record_pid() {
+  local file=$1 pid=$2
+  if ! printf '%s\n' "$pid" >"$file"; then
+    kill -TERM "$pid" 2>/dev/null || true
+    return 1
+  fi
+}
+
+stop_process() {
+  local pid_file=$1 executable=$2 pid
+  if pid=$(pid_for "$pid_file" "$executable" 2>/dev/null); then
+    kill -TERM "$pid" 2>/dev/null || true
+    for ((second = 0; second < 20; second++)); do
+      pid_for "$pid_file" "$executable" >/dev/null 2>&1 || break
+      sleep 1
+    done
+    if pid_for "$pid_file" "$executable" >/dev/null 2>&1; then
+      echo "Timed out stopping $executable (PID $pid)" >&2
+      return 1
+    fi
+  fi
+  rm -f -- "$pid_file"
+}
+
+stop() {
+  stop_process "$run/server.pid" "$node" || return 1
+  local result=0
+  stop_process "$run/redis.pid" "$redis" || result=1
+  if [[ -d $pgdata ]]; then
+    local pg_status=0
+    pg_command pg_ctl -D "$pgdata" status >/dev/null || pg_status=$?
+    case "$pg_status" in
+      0) pg_command pg_ctl -D "$pgdata" -m fast -w -t 30 stop 9>&- || result=1 ;;
+      3) ;; # PostgreSQL explicitly reported that it is stopped.
+      *) echo "Could not check PostgreSQL status (exit $pg_status)" >&2; result=1 ;;
+    esac
+  fi
+  return "$result"
+}
+
+start_postgres() {
+  local initial
+  if [[ ! -d $pgdata ]]; then
+    initial=$(mktemp -d "$data/postgres.init.XXXXXX") || return 1
+    if ! pg_command initdb -D "$initial" -U affine --encoding=UTF8 \
+      --locale=C.UTF-8 --data-checksums --auth-local=trust \
+      --auth-host=scram-sha-256 >"$logs/postgres-init.log" 2>&1; then
+      rm -rf -- "$initial"
+      return 1
+    fi
+    mv -T -- "$initial" "$pgdata" || return 1
+  fi
+  # The private directory restricts socket access to the package user.
+  local options
+  printf -v options '%q ' -k "$run" -p 5432 -c listen_addresses= \
+    -c unix_socket_permissions=0700 -c jit=off
+  pg_command pg_ctl -D "$pgdata" -l "$logs/postgres.log" \
+    -o "$options" -w -t 30 start 9>&- || return 1
+
+  if [[ $(pg_command psql -X -h "$run" -p 5432 -U affine -d postgres -Atqc \
+    "SELECT 1 FROM pg_database WHERE datname = 'affine'") != 1 ]]; then
+    pg_command createdb -h "$run" -p 5432 -U affine affine || return 1
+  fi
+}
+
+start_redis() {
+  REDIS_SERVER_PASSWORD=$("$node" -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))") ||
+    return 1
+  export REDIS_SERVER_PASSWORD
+  cat >"$run/redis.conf" <<CONF || return 1
+bind 127.0.0.1
+port $redis_port
+protected-mode yes
+requirepass $REDIS_SERVER_PASSWORD
+appendonly yes
+CONF
+  nohup "$redis" "$run/redis.conf" --dir "$data/redis" \
+    >"$logs/redis.log" 2>&1 </dev/null 9>&- &
+  record_pid "$run/redis.pid" "$!" || return 1
+
+  for ((second = 0; second < 15; second++)); do
+    if [[ $(REDISCLI_AUTH="$REDIS_SERVER_PASSWORD" "$redis_cli" -h 127.0.0.1 \
+      -p "$redis_port" ping 2>/dev/null) == PONG ]]; then
+      return 0
+    fi
+    sleep 1
+    pid_for "$run/redis.pid" "$redis" >/dev/null 2>&1 || break
+  done
+  return 1
+}
+
+start() {
+  running && return 0
+  stop || return 1
+
+  if [[ ! $port =~ ^[1-9][0-9]{0,4}$ || ! $redis_port =~ ^[1-9][0-9]{0,4}$ ]] ||
+    (( port > 65535 || redis_port > 65535 )); then
+    echo "Invalid TCP port" >&2
+    return 1
+  fi
+  mkdir -p "$run" "$logs" "$data/redis" "$data/.affine" || return 1
+  chmod 0700 "$run" || return 1
+
+  # The bundled Web client reports a date-based canary version in sync requests.
+  export HOME="$data" NODE_ENV=production AFFINE_ENV=dev DEPLOYMENT_TYPE=selfhosted
+  export PATH="$runtime/bin:$runtime/yarn/bin:$PATH"
+  export AFFINE_SERVER_PORT="$port" LISTEN_ADDR="$listen_addr"
+  unset REDIS_SERVER_URL REDIS_SERVER_USER REDIS_SERVER_USERNAME REDIS_SERVER_DATABASE
+  export REDIS_SERVER_HOST=127.0.0.1 REDIS_SERVER_PORT="$redis_port"
+  local socket_url
+  socket_url=$("$node" -p 'encodeURIComponent(process.argv[1])' "$run") || return 1
+  export DATABASE_URL="postgresql://affine@localhost:5432/affine?host=$socket_url"
+
+  start_postgres || return 1
+  start_redis || return 1
+  cd "$server" || return 1
+  "$node" ./scripts/self-host-predeploy.js >"$logs/migrations.log" 2>&1 || return 1
+  nohup "$node" "$server/dist/main.js" >"$logs/server.log" 2>&1 </dev/null 9>&- &
+  record_pid "$run/server.pid" "$!" || return 1
+
+  local probe=$listen_addr
+  case "$probe" in
+    0.0.0.0) probe=127.0.0.1 ;;
+    ::) probe='[::1]' ;;
+    *:*) probe="[$probe]" ;;
+  esac
+  for ((second = 0; second < 30; second++)); do
+    if running && curl --noproxy '*' -fsS --max-time 1 \
+      "http://$probe:$port/info" >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 1
+    pid_for "$run/server.pid" "$node" >/dev/null 2>&1 || break
+  done
+  return 1
+}
+
+report_failure() {
+  local message="AFFiNE $1 失败。日志目录：$logs"
+  echo "$message" >&2
+  if [[ -n ${TRIM_TEMP_LOGFILE:-} ]]; then
+    printf '%s\n' "$message" >"$TRIM_TEMP_LOGFILE"
+  fi
+}
+
+configure() {
+  if ! "$node" "$runtime/configure-origin.mjs" "$data/.affine/config/config.json" \
+    "${wizard_external_url:-}"; then
+    local message='请填写浏览器访问 AFFiNE 的完整 HTTP(S) 地址，包含端口，不带路径，例如 http://192.168.1.10:13010。'
+    if [[ -n ${TRIM_TEMP_LOGFILE:-} ]]; then
+      printf '%s\n' "$message" >"$TRIM_TEMP_LOGFILE"
+    fi
+    return 1
+  fi
+}
+
+case "${1:-}" in
+  status)
+    running || exit 3
+    ;;
+  configure)
+    exec 9>"$data/lifecycle.lock"
+    flock -w 180 -x 9
+    configure
+    ;;
+  start|stop)
+    exec 9>"$data/lifecycle.lock"
+    flock -w 180 -x 9
+    if ! "$1"; then
+      if [[ $1 == start ]]; then stop || true; fi
+      report_failure "$1"
+      exit 1
+    fi
+    ;;
+  *)
+    exit 1
+    ;;
+esac

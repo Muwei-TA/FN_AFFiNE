@@ -1,0 +1,19 @@
+[
+  {
+    "stepTitle": "AFFiNE 访问地址",
+    "items": [
+      {
+        "type": "text",
+        "field": "wizard_external_url",
+        "label": "浏览器访问地址",
+        "helpText": "填写实际使用的完整地址，例如 http://192.168.1.10:13010，或反向代理对应的 HTTPS 域名。地址后无需填写路径。",
+        "rules": [
+          {
+            "required": true,
+            "message": "请输入 AFFiNE 的访问地址"
+          }
+        ]
+      }
+    ]
+  }
+]

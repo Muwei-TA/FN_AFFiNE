@@ -1,0 +1,6 @@
+#!/bin/bash
+# fnOS can run this hook during an upgrade without the install wizard.
+if [[ ${TRIM_APP_STATUS:-} == UPGRADE || -n ${TRIM_OLD_APPVER:-} ]]; then
+  exit 0
+fi
+exec "$(dirname "$0")/main" configure

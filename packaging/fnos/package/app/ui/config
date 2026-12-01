@@ -1,0 +1,13 @@
+{
+  ".url": {
+    "affine.Application": {
+      "title": "AFFiNE",
+      "icon": "images/icon_{0}.png",
+      "type": "url",
+      "protocol": "http",
+      "port": "13010",
+      "url": "/",
+      "allUsers": true
+    }
+  }
+}

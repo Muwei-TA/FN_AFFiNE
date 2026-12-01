@@ -1,0 +1,14 @@
+appname=affine
+version=2026.11.30-909
+display_name=AFFiNE
+desc=在飞牛上原生运行的 AFFiNE 自托管知识库
+platform=x86
+os_min_version=1.2.0401
+source=thirdparty
+maintainer=FN_AFFiNE
+maintainer_url=https://github.com/Muwei-TA/FN_AFFiNE
+desktop_uidir=ui
+desktop_applaunchname=affine.Application
+service_port=13010
+ctl_stop=true
+disable_authorization_path=true
