@@ -51,7 +51,7 @@ vi.mock('@affine/i18n', () => ({
 
 import { MemberOptions } from './member-option';
 
-const member = {
+const activeMember = {
   id: 'user',
   name: 'User',
   email: 'user@example.com',
@@ -60,8 +60,13 @@ const member = {
   permission: Permission.Collaborator,
   role: Permission.Collaborator,
   inviteId: 'old-link',
-  invitationExpiresAt: '2020-01-01T00:00:00Z',
+  invitationExpiresAt: '2099-01-01T00:00:00Z',
   status: WorkspaceMemberStatus.Pending,
+};
+
+const expiredMember = {
+  ...activeMember,
+  invitationExpiresAt: '2020-01-01T00:00:00Z',
 };
 
 afterEach(() => {
@@ -70,13 +75,13 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-test('owner can copy an invitation and rotate it before copying the replacement', async () => {
+test('owner can copy an active invitation and rotate it before copying the replacement', async () => {
   vi.stubGlobal('environment', { isSelfHosted: true, subPath: '' });
   copyTextToClipboard.mockResolvedValue(true);
   refreshMemberInvitation.mockResolvedValue({ inviteId: 'new-link' });
   render(
     <MemberOptions
-      member={member}
+      member={activeMember}
       isOwner
       isAdmin={false}
       openAssignModal={vi.fn()}
@@ -100,11 +105,38 @@ test('owner can copy an invitation and rotate it before copying the replacement'
   );
 });
 
+test('expired invitation hides copy and allows owner to refresh and copy the replacement', async () => {
+  vi.stubGlobal('environment', { isSelfHosted: true, subPath: '' });
+  copyTextToClipboard.mockResolvedValue(true);
+  refreshMemberInvitation.mockResolvedValue({ inviteId: 'refreshed-link' });
+  render(
+    <MemberOptions
+      member={expiredMember}
+      isOwner
+      isAdmin={false}
+      openAssignModal={vi.fn()}
+      goToTeamBilling={vi.fn()}
+    />
+  );
+  expect(
+    screen.queryByRole('button', { name: 'com.affine.nas.invite.copy' })
+  ).toBeNull();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'com.affine.nas.invite.refresh' })
+  );
+  expect(refreshMemberInvitation).toHaveBeenCalledWith('user');
+  await waitFor(() =>
+    expect(copyTextToClipboard).toHaveBeenCalledWith(
+      location.origin + '/invite/refreshed-link'
+    )
+  );
+});
+
 test('a regular member cannot copy or refresh another invitation', () => {
   vi.stubGlobal('environment', { isSelfHosted: true, subPath: '' });
   render(
     <MemberOptions
-      member={member}
+      member={activeMember}
       isOwner={false}
       isAdmin={false}
       openAssignModal={vi.fn()}

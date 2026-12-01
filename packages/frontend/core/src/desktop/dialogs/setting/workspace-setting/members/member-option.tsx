@@ -10,6 +10,9 @@ import { useI18n } from '@affine/i18n';
 import { useLiveData, useService } from '@toeverything/infra';
 import { useCallback, useMemo } from 'react';
 
+const isInvitationExpired = (expiresAt?: string | null) =>
+  !!expiresAt && Date.parse(expiresAt) <= Date.now();
+
 export const MemberOptions = ({
   member,
   isOwner,
@@ -197,6 +200,7 @@ export const MemberOptions = ({
     (isAdmin || isOwner) &&
     member.status === WorkspaceMemberStatus.Pending &&
     !!member.inviteId;
+  const isExpiredInvite = isInvitationExpired(member.invitationExpiresAt);
 
   const copyInvitation = useCallback(
     async (inviteId: string) => {
@@ -313,9 +317,11 @@ export const MemberOptions = ({
     <>
       {canShareInvite && (
         <>
-          <MenuItem onSelect={() => void copyInvitation(member.inviteId)}>
-            {t['com.affine.nas.invite.copy']()}
-          </MenuItem>
+          {!isExpiredInvite && (
+            <MenuItem onSelect={() => void copyInvitation(member.inviteId)}>
+              {t['com.affine.nas.invite.copy']()}
+            </MenuItem>
+          )}
           <MenuItem onSelect={() => void refreshInvitation()}>
             {t['com.affine.nas.invite.refresh']()}
           </MenuItem>
