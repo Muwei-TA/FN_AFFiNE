@@ -53,6 +53,26 @@ pub fn plan_invite(
   config: &InvitePolicyConfig<'_>,
   now: DateTime<Utc>,
 ) -> Result<InvitePolicyPlan, RateLimitPolicyError> {
+  if deployment == Deployment::SelfHosted {
+    validate_counts(input)?;
+    if actor.disabled || !actor.registered {
+      return Ok(deny_plan(RateLimitDenialReason::AbuseSubject, None, None));
+    }
+    let (decision, scopes) = match input.operation {
+      InviteOperation::InviteMembers => (
+        InvitePolicyDecision::Reserve,
+        super::invite::self_hosted_invite_scopes(input),
+      ),
+      InviteOperation::CreateInviteLink => (InvitePolicyDecision::Allow, Vec::new()),
+    };
+    return Ok(InvitePolicyPlan {
+      decision,
+      purpose: WORKSPACE_INVITE_PURPOSE,
+      scopes,
+      persistence: None,
+    });
+  }
+
   if config.subject_hash_salt.trim().is_empty() {
     return Err(RateLimitPolicyError::MissingSubjectHashSalt);
   }

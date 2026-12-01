@@ -1,7 +1,6 @@
 use affine_core::auth::{
   AuthChallengePurpose, SECURITY_CHALLENGE_TTL_SECONDS, challenge_active, challenge_identity_matches,
 };
-use argon2::{Argon2, PasswordHasher};
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{PgPool, Postgres, Row, Transaction};
@@ -205,18 +204,7 @@ pub(super) async fn complete_password(
   token: &str,
   password: &str,
 ) -> RuntimeResult<bool> {
-  if password.is_empty() {
-    return Err(RuntimeError::invalid_input("password is required"));
-  }
-  let password = password.to_string();
-  let password_hash = tokio::task::spawn_blocking(move || {
-    Argon2::default()
-      .hash_password(password.as_bytes())
-      .map(|hash| hash.to_string())
-  })
-  .await
-  .map_err(|_| RuntimeError::invalid_state("password hashing failed"))?
-  .map_err(|_| RuntimeError::invalid_state("password hashing failed"))?;
+  let password_hash = security::hash_password(password).await?;
   let mut tx = pool
     .begin()
     .await

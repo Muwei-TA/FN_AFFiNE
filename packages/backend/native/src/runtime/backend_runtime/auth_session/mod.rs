@@ -1,4 +1,5 @@
 mod cookie;
+mod invite_signup;
 mod issuance;
 mod keyring;
 mod login;
@@ -14,6 +15,7 @@ mod security_challenge;
 mod session;
 mod successor;
 mod types;
+pub(super) use login::lock_email as lock_auth_email;
 
 use serde_json::Value;
 use session::{decision_time, lock_refresh_tokens, lock_user};
@@ -29,7 +31,17 @@ impl BackendRuntime {
       .map_err(|error| to_napi_error(RuntimeError::json("decode auth session command", error)))?;
     let pool = self.pool().await.map_err(to_napi_error)?;
     let config = self.config().map_err(to_napi_error)?;
-    dispatch(&pool, &config, command).await.map_err(to_napi_error)
+    let workspace_id = match &command {
+      AuthSessionCommand::CompleteInvitePasswordSignup { invitation, .. } => {
+        Some(invitation.workspace_id().to_string())
+      }
+      _ => None,
+    };
+    let result = dispatch(&pool, &config, command).await.map_err(to_napi_error)?;
+    if let Some(workspace_id) = workspace_id {
+      super::strict_quota::invalidate_seat_usage(self, &workspace_id).await;
+    }
+    Ok(result)
   }
 
   #[napi]
@@ -130,6 +142,23 @@ async fn dispatch(
         .await
         .and_then(json_value)
     }
+    AuthSessionCommand::ChangePasswordWithCurrent {
+      user_id,
+      current_password,
+      new_password,
+      issue,
+    } => security::change_password_with_current(pool, config, &user_id, &current_password, &new_password, issue)
+      .await
+      .and_then(json_value),
+    AuthSessionCommand::CompleteInvitePasswordSignup {
+      email,
+      name,
+      password,
+      invitation,
+      issue,
+    } => invite_signup::complete(pool, config, &email, &name, &password, invitation, issue)
+      .await
+      .and_then(json_value),
     AuthSessionCommand::LoginPreflight { email } => methods::login_preflight(pool, config, &email)
       .await
       .and_then(json_value),

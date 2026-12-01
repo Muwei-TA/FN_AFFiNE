@@ -1673,3 +1673,88 @@ async fn session_kernel_serializes_refresh_replay_revocation_and_key_rotation() 
     .await
     .unwrap();
 }
+
+#[tokio::test]
+async fn password_change_rotates_cookie_and_rejects_old_credentials() {
+  let Some(pool) = pool().await else { return };
+  let marker = uuid::Uuid::new_v4().to_string();
+  let user_id = create_user(&pool, &marker).await;
+  let email = format!("auth-{marker}@example.invalid");
+  let configuration = config("unused".into());
+  let issue = || SessionIssueInput::Cookie {
+    session_id: None,
+    client_version: None,
+  };
+  let old_password = "old secret for auth test";
+  let new_password = "new secret for auth test";
+  sqlx::query("UPDATE users SET password=$2 WHERE id=$1")
+    .bind(&user_id)
+    .bind(
+      Argon2::default()
+        .hash_password(old_password.as_bytes())
+        .unwrap()
+        .to_string(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+  let before = login::password(&pool, &configuration, &email, old_password, issue())
+    .await
+    .unwrap();
+  assert!(
+    security::change_password_with_current(
+      &pool,
+      &configuration,
+      &user_id,
+      "wrong password",
+      new_password,
+      Some(issue())
+    )
+    .await
+    .is_err()
+  );
+  let after = security::change_password_with_current(
+    &pool,
+    &configuration,
+    &user_id,
+    old_password,
+    new_password,
+    Some(SessionIssueInput::Cookie {
+      session_id: before.session_id.clone(),
+      client_version: None,
+    }),
+  )
+  .await
+  .unwrap()
+  .unwrap();
+  assert_ne!(before.session_id, after.session_id);
+  let epoch: i32 = sqlx::query_scalar("SELECT auth_epoch FROM users WHERE id=$1")
+    .bind(&user_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+  assert_eq!(epoch, 1);
+  let old_session_exists: bool =
+    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM user_sessions WHERE user_id=$1 AND session_id=$2)")
+      .bind(&user_id)
+      .bind(before.session_id)
+      .fetch_one(&pool)
+      .await
+      .unwrap();
+  assert!(!old_session_exists);
+  assert!(
+    login::password(&pool, &configuration, &email, old_password, issue())
+      .await
+      .is_err()
+  );
+  assert!(
+    login::password(&pool, &configuration, &email, new_password, issue())
+      .await
+      .is_ok()
+  );
+  sqlx::query("DELETE FROM users WHERE id=$1")
+    .bind(user_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+}

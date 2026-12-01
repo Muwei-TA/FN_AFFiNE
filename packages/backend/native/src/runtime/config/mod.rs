@@ -52,7 +52,7 @@ impl BackendRuntimeConfig {
     app_config_value: serde_json::Value,
     deployment: Deployment,
   ) -> RuntimeResult<Self> {
-    let mut app_config = deserialize_app_config(app_config_value)?;
+    let mut app_config = deserialize_runtime_app_config(app_config_value, deployment)?;
     let database_url = database_url_from_env()
       .or(app_config.database_url())
       .unwrap_or_else(|| "postgresql://localhost:5432/affine".to_string());
@@ -106,7 +106,7 @@ impl BackendRuntimeConfig {
       .map(str::to_string)
       .and_then(non_empty_string);
     merge_config_value(&mut app_config_value, db_overrides);
-    let mut app_config = deserialize_app_config(app_config_value)?;
+    let mut app_config = deserialize_runtime_app_config(app_config_value, self.deployment)?;
     Self {
       // The DB override is loaded after this connection already exists, so it
       // must not rewrite the active datasource URL.
@@ -421,6 +421,26 @@ fn non_empty_string(value: String) -> Option<String> {
 #[cfg(test)]
 fn app_config_from_module_json(value: serde_json::Value) -> RuntimeResult<AppConfigFile> {
   deserialize_app_config(expand_module_config_paths(value))
+}
+
+fn deserialize_runtime_app_config(
+  mut value: serde_json::Value,
+  deployment: Deployment,
+) -> RuntimeResult<AppConfigFile> {
+  if deployment == Deployment::SelfHosted
+    && let Some(modules) = value.as_object_mut()
+  {
+    let auth = modules.entry("auth").or_insert(serde_json::Value::Null);
+    if auth.is_null() {
+      *auth = serde_json::json!({});
+    }
+    if let Some(auth) = auth.as_object_mut() {
+      for key in ["allowSignup", "allowSignupForOauth"] {
+        auth.entry(key).or_insert(serde_json::Value::Bool(false));
+      }
+    }
+  }
+  deserialize_app_config(value)
 }
 
 fn deserialize_app_config(value: serde_json::Value) -> RuntimeResult<AppConfigFile> {

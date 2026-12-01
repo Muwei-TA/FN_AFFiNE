@@ -318,3 +318,18 @@ fn invite_abuse_policy_is_internal_while_action_delay_is_configurable() {
   let config = app_config.invite_quota_config();
   assert_eq!(config.new_account_action_delay_seconds, 123);
 }
+
+#[test]
+fn signup_defaults_follow_deployment_and_respect_overrides() {
+  for (deployment, default_allow) in [(Deployment::SelfHosted, false), (Deployment::Cloud, true)] {
+    let baseline = serde_json::json!({"auth": {"newAccountActionDelay": 0}});
+    let config = BackendRuntimeConfig::from_value(Some("test-key".into()), baseline.clone(), deployment).unwrap();
+    assert_eq!(config.auth.allow_signup, default_allow);
+    assert_eq!(config.auth.allow_signup_for_oauth, default_allow);
+    let config = config
+      .apply_db_overrides(baseline, serde_json::json!({"auth": {"allowSignup": !default_allow}}))
+      .unwrap();
+    assert_eq!(config.auth.allow_signup, !default_allow);
+    assert_eq!(config.auth.allow_signup_for_oauth, default_allow);
+  }
+}

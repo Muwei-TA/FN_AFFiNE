@@ -123,6 +123,7 @@ export declare class BackendRuntime {
   abortStorageReservationV1(input: RuntimeStorageReservationMutation): Promise<boolean>
   reserveWorkspaceReviewSeatV1(input: RuntimeSeatReviewInput): Promise<boolean>
   activateWorkspaceSeatV1(input: RuntimeSeatActivationInput): Promise<boolean>
+  refreshWorkspaceInvitationV1(workspaceId: string, actorUserId: string, userId: string): Promise<RuntimeSeatReservation>
   reserveWorkspaceSeatsV1(input: RuntimeSeatReservationInput): Promise<RuntimeSeatReservationDecision>
   reserveStorageQuotaV1(input: RuntimeStorageReservationInput): Promise<RuntimeStorageReservationDecision>
   getWorkspaceLifecycleActiveV1(): Promise<boolean>
@@ -1572,6 +1573,7 @@ export interface RuntimeSeatActivationInput {
   actorUserId: string
   targetUserId: string
   requireManagePermission: boolean
+  invitationId?: string
 }
 
 export interface RuntimeSeatReservation {

@@ -462,7 +462,10 @@ async fn reserve_magic_mail(
   .await
 }
 
-pub(super) async fn lock_email(tx: &mut Transaction<'_, Postgres>, email: &str) -> RuntimeResult<()> {
+pub(in crate::runtime::backend_runtime) async fn lock_email(
+  tx: &mut Transaction<'_, Postgres>,
+  email: &str,
+) -> RuntimeResult<()> {
   sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('auth:email:' || lower($1),0))")
     .bind(email)
     .execute(&mut **tx)

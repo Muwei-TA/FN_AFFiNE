@@ -1,10 +1,86 @@
+use argon2::{Argon2, PasswordHasher, PasswordVerifier, password_hash::phc::PasswordHash};
 use chrono::{DateTime, Utc};
 use sqlx::{PgPool, Postgres, Transaction};
 
 use super::{
-  RuntimeError, RuntimeResult, decision_time, lock_refresh_tokens, lock_user,
+  RuntimeError, RuntimeResult, decision_time, issuance, lock_refresh_tokens, lock_user,
   login::{canonical_email, lock_email},
+  types::{LoginResult, SessionIssueInput},
 };
+
+pub(super) async fn hash_password(password: &str) -> RuntimeResult<String> {
+  if password.is_empty() {
+    return Err(RuntimeError::invalid_input("password is required"));
+  }
+  let password = zeroize::Zeroizing::new(password.to_string());
+  tokio::task::spawn_blocking(move || {
+    Argon2::default()
+      .hash_password(password.as_bytes())
+      .map(|hash| hash.to_string())
+  })
+  .await
+  .map_err(|_| RuntimeError::invalid_state("password hashing failed"))?
+  .map_err(|_| RuntimeError::invalid_state("password hashing failed"))
+}
+
+pub(super) async fn change_password_with_current(
+  pool: &PgPool,
+  config: &super::super::BackendRuntimeConfig,
+  user_id: &str,
+  current_password: &str,
+  new_password: &str,
+  issue: Option<SessionIssueInput>,
+) -> RuntimeResult<Option<LoginResult>> {
+  let mut tx = pool
+    .begin()
+    .await
+    .map_err(|error| RuntimeError::database("begin password change", error))?;
+  let user = lock_user(&mut tx, user_id).await?;
+  if user.disabled {
+    return Err(RuntimeError::invalid_state("wrong_sign_in_credentials"));
+  }
+  let hash: Option<String> = sqlx::query_scalar("SELECT password FROM users WHERE id=$1")
+    .bind(user_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|error| RuntimeError::database("read current password hash", error))?;
+  let Some(hash) = hash else {
+    return Err(RuntimeError::invalid_state("wrong_sign_in_method"));
+  };
+  let current_password = zeroize::Zeroizing::new(current_password.to_string());
+  let valid = tokio::task::spawn_blocking(move || {
+    PasswordHash::new(&hash).is_ok_and(|hash| {
+      Argon2::default()
+        .verify_password(current_password.as_bytes(), &hash)
+        .is_ok()
+    })
+  })
+  .await
+  .map_err(|_| RuntimeError::invalid_state("password verification failed"))?;
+  if !valid {
+    return Err(RuntimeError::invalid_state("wrong_sign_in_credentials"));
+  }
+  let password_hash = hash_password(new_password).await?;
+  let now = decision_time(&mut tx).await?;
+  apply_locked(&mut tx, user_id, "password_changed", Some(&password_hash), None, now).await?;
+  let result = if let Some(issue) = issue {
+    let issue = match issue {
+      SessionIssueInput::Cookie { client_version, .. } => SessionIssueInput::Cookie {
+        session_id: None,
+        client_version,
+      },
+      other => other,
+    };
+    let user = lock_user(&mut tx, user_id).await?;
+    Some(issuance::issue(&mut tx, config, user_id, &user, issue, now, None).await?)
+  } else {
+    None
+  };
+  tx.commit()
+    .await
+    .map_err(|error| RuntimeError::database("commit password change", error))?;
+  Ok(result)
+}
 
 pub(super) async fn revoke_user(pool: &PgPool, user_id: &str, reason: &str) -> RuntimeResult<i64> {
   change_credential_and_revoke(pool, user_id, reason, None, None).await

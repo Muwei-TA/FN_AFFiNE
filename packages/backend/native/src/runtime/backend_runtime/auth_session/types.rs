@@ -88,6 +88,22 @@ pub(super) enum AuthSessionCommand {
     password: String,
     issue: SessionIssueInput,
   },
+  ChangePasswordWithCurrent {
+    #[serde(rename = "userId")]
+    user_id: String,
+    #[serde(rename = "currentPassword")]
+    current_password: String,
+    #[serde(rename = "newPassword")]
+    new_password: String,
+    issue: Option<SessionIssueInput>,
+  },
+  CompleteInvitePasswordSignup {
+    email: String,
+    name: String,
+    password: String,
+    invitation: SignupInvitation,
+    issue: SessionIssueInput,
+  },
   LoginPreflight {
     email: String,
   },
@@ -195,6 +211,35 @@ pub(super) enum AuthSessionCommand {
     #[serde(rename = "callbackUrl")]
     callback_url: String,
   },
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", rename_all_fields = "camelCase")]
+pub(super) enum SignupInvitation {
+  Email {
+    workspace_id: String,
+    invite_id: String,
+  },
+  Link {
+    workspace_id: String,
+    inviter_user_id: String,
+  },
+}
+
+impl SignupInvitation {
+  pub(super) fn workspace_id(&self) -> &str {
+    match self {
+      Self::Email { workspace_id, .. } | Self::Link { workspace_id, .. } => workspace_id,
+    }
+  }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct InviteSignupResult {
+  #[serde(flatten)]
+  pub(super) login: LoginResult,
+  pub(super) invitation_id: String,
 }
 
 #[derive(Deserialize)]

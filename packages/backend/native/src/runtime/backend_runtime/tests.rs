@@ -2429,6 +2429,7 @@ async fn strict_seat_reservation_serializes_last_seats() {
         actor_user_id: self_invitation.user_id.clone(),
         target_user_id: self_invitation.user_id.clone(),
         require_manage_permission: false,
+        invitation_id: None,
       })
       .await
       .unwrap()
@@ -2447,6 +2448,7 @@ async fn strict_seat_reservation_serializes_last_seats() {
         actor_user_id: user_id.to_string(),
         target_user_id: managed_invitation.user_id.clone(),
         require_manage_permission: true,
+        invitation_id: None,
       })
       .await
       .unwrap_err()
@@ -2465,6 +2467,7 @@ async fn strict_seat_reservation_serializes_last_seats() {
         actor_user_id: user_id.to_string(),
         target_user_id: managed_invitation.user_id.clone(),
         require_manage_permission: true,
+        invitation_id: None,
       })
       .await
       .unwrap_err()
@@ -2505,6 +2508,7 @@ async fn strict_seat_reservation_serializes_last_seats() {
         actor_user_id: user_id.to_string(),
         target_user_id: managed_invitation.user_id.clone(),
         require_manage_permission: true,
+        invitation_id: None,
       })
       .await
       .unwrap_err()
@@ -2536,6 +2540,7 @@ async fn strict_seat_reservation_serializes_last_seats() {
         actor_user_id: user_id.to_string(),
         target_user_id: managed_invitation.user_id.clone(),
         require_manage_permission: true,
+        invitation_id: None,
       })
       .await
       .unwrap()
@@ -2916,4 +2921,152 @@ async fn runtime_state_cleanup_deletes_expired_and_consumed_rows() {
   .await
   .unwrap();
   assert_eq!(remaining, 0);
+}
+
+#[tokio::test]
+async fn self_hosted_email_invitation_expires_refreshes_and_is_consumed_by_signup() -> AnyResult<()> {
+  let _guard = pg_test_lock().lock().await;
+  let Some(runtime) = runtime_from_database_url().await? else {
+    return Ok(());
+  };
+  let directory = tempfile::tempdir()?;
+  let config_path = directory.path().join("config.json");
+  std::fs::write(&config_path, r#"{"deployment":{"type":"selfhosted"}}"#)?;
+  let server_config = ServerConfig::open(&config_path, None)?;
+  *runtime.config.write().unwrap() = Arc::new(BackendRuntimeConfig::from_server_config(
+    Some("test-private-key".into()),
+    &server_config,
+  )?);
+
+  let marker = uuid::Uuid::new_v4().to_string();
+  let workspace_id = format!("invite-test:{marker}:workspace");
+  let owner = format!("invite-test:{marker}:owner");
+  let pool = runtime.pool().await?;
+  sqlx::query("INSERT INTO users (id,name,email,registered) VALUES ($1,'Owner',$2,true)")
+    .bind(&owner)
+    .bind(format!("{marker}@example.invalid"))
+    .execute(&pool)
+    .await?;
+  sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
+    .bind(&workspace_id)
+    .execute(&pool)
+    .await?;
+  sqlx::query("INSERT INTO workspace_members (id,workspace_id,user_id,role,state) VALUES ($1,$2,$3,'owner','active')")
+    .bind(&owner)
+    .bind(&workspace_id)
+    .bind(&owner)
+    .execute(&pool)
+    .await?;
+
+  let email = format!("{marker}@qq.com");
+  let reservation = runtime
+    .reserve_workspace_seats_v1(types::RuntimeSeatReservationInput {
+      workspace_id: workspace_id.clone(),
+      actor_user_id: owner.clone(),
+      targets: vec![types::RuntimeSeatReservationTarget { email: email.clone() }],
+    })
+    .await?
+    .reservations
+    .pop()
+    .unwrap();
+  let check_ttl = |id: String| {
+    let pool = pool.clone();
+    async move {
+      sqlx::query_scalar::<_, bool>(
+        "SELECT expires_at BETWEEN clock_timestamp()+interval '6 days 23 hours' AND clock_timestamp()+interval '7 days' FROM workspace_invitations WHERE id=$1"
+      ).bind(id).fetch_one(&pool).await.unwrap()
+    }
+  };
+  assert!(check_ttl(reservation.invitation_id.clone()).await);
+
+  let signup = |id: &str| {
+    runtime.execute_auth_session_command_v1(serde_json::json!({
+      "action": "complete_invite_password_signup",
+      "email": &email, "name": "Invited user", "password": "password for invite test",
+      "invitation": { "kind": "email", "workspaceId": &workspace_id, "inviteId": id },
+      "issue": { "type": "cookie" },
+    }))
+  };
+  sqlx::query("UPDATE workspace_invitations SET expires_at=clock_timestamp()-interval '1 minute' WHERE id=$1")
+    .bind(&reservation.invitation_id)
+    .execute(&pool)
+    .await?;
+  assert!(
+    signup(&reservation.invitation_id)
+      .await
+      .unwrap_err()
+      .to_string()
+      .contains("workspace_invitation_not_found")
+  );
+  let refreshed = runtime
+    .refresh_workspace_invitation_v1(workspace_id.clone(), owner.clone(), reservation.user_id.clone())
+    .await?;
+  assert_ne!(refreshed.invitation_id, reservation.invitation_id);
+  assert!(check_ttl(refreshed.invitation_id.clone()).await);
+  assert!(
+    signup(&reservation.invitation_id)
+      .await
+      .unwrap_err()
+      .to_string()
+      .contains("workspace_invitation_not_found")
+  );
+  let (first, second) = tokio::join!(signup(&refreshed.invitation_id), signup(&refreshed.invitation_id));
+  let result = match (first, second) {
+    (Ok(result), Err(_)) | (Err(_), Ok(result)) => result,
+    other => panic!("expected exactly one successful signup, got {other:?}"),
+  };
+  assert_eq!(result["user"]["id"], reservation.user_id);
+  assert_eq!(result["user"]["emailVerified"], true);
+  assert_eq!(result["user"]["hasPassword"], true);
+  assert!(result["sessionId"].is_string());
+  assert!(
+    sqlx::query_scalar::<_, bool>("SELECT registered FROM users WHERE id=$1")
+      .bind(&reservation.user_id)
+      .fetch_one(&pool)
+      .await?
+  );
+  assert!(
+    sqlx::query_scalar::<_, bool>(
+      "SELECT EXISTS(SELECT 1 FROM workspace_members WHERE id=$1 AND workspace_id=$2 AND user_id=$3 AND state='active')"
+    )
+    .bind(&refreshed.invitation_id)
+    .bind(&workspace_id)
+    .bind(&reservation.user_id)
+    .fetch_one(&pool)
+    .await?
+  );
+  assert!(
+    !sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM workspace_invitations WHERE id=$1)")
+      .bind(&refreshed.invitation_id)
+      .fetch_one(&pool)
+      .await?
+  );
+
+  let link_email = format!("{marker}@163.com");
+  let link_result = runtime
+    .execute_auth_session_command_v1(serde_json::json!({
+      "action": "complete_invite_password_signup",
+      "email": &link_email, "name": "Join requester", "password": "password for link test",
+      "invitation": { "kind": "link", "workspaceId": &workspace_id, "inviterUserId": &owner },
+      "issue": { "type": "cookie" },
+    }))
+    .await?;
+  assert!(
+    sqlx::query_scalar::<_, bool>(
+      "SELECT EXISTS(SELECT 1 FROM workspace_invitations WHERE id=$1 AND kind='link' AND status='waiting_review')"
+    )
+    .bind(link_result["invitationId"].as_str().unwrap())
+    .fetch_one(&pool)
+    .await?
+  );
+
+  sqlx::query("DELETE FROM workspaces WHERE id=$1")
+    .bind(workspace_id)
+    .execute(&pool)
+    .await?;
+  sqlx::query("DELETE FROM users WHERE email=ANY($1)")
+    .bind([email, link_email, format!("{marker}@example.invalid")])
+    .execute(&pool)
+    .await?;
+  Ok(())
 }

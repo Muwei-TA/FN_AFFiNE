@@ -197,6 +197,15 @@ pub(super) fn invite_action_retry_after(
   (remaining > 0).then(|| remaining.min(i64::from(i32::MAX)) as i32)
 }
 
+pub(super) fn self_hosted_invite_scopes(input: &InviteInput) -> Vec<RateLimitScope> {
+  vec![scope(
+    format!("invite:single_request:{}", input.actor_user_id),
+    60,
+    512,
+    input.target_count,
+  )]
+}
+
 pub(super) fn build_invite_scopes(
   input: &InviteInput,
   actor: &ActorFacts,

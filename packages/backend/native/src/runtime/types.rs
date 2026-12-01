@@ -418,6 +418,7 @@ pub struct RuntimeSeatActivationInput {
   pub actor_user_id: String,
   pub target_user_id: String,
   pub require_manage_permission: bool,
+  pub invitation_id: Option<String>,
 }
 
 #[napi_derive::napi(object)]

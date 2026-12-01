@@ -7,6 +7,7 @@ mod promotion;
 mod reservation_finalize;
 mod reservation_mutation;
 mod seat;
+pub(super) use seat::{activate_seat, lock_workspace_for_seat, reserve_review_seat};
 mod storage;
 
 use affine_core::{access_control::QuotaSubject, invalidation::SubjectId};
