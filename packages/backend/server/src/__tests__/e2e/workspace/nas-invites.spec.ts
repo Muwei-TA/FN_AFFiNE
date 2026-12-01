@@ -3,12 +3,15 @@ import { randomUUID } from 'node:crypto';
 import {
   acceptInviteByInviteIdMutation,
   approveWorkspaceTeamMemberMutation,
+  createCommentMutation,
   createInviteLinkMutation,
+  DocMode,
   DocRole,
   getWorkspaceQuery,
   grantDocUserRolesMutation,
   inviteByEmailsMutation,
   listNotificationsQuery,
+  mentionUserMutation,
   refreshMemberInvitationMutation,
   revokeInviteLinkMutation,
   revokeMemberPermissionMutation,
@@ -230,6 +233,61 @@ e2e.serial(
         },
       },
     });
+    const doc = { id: docId, title: 'Document in B', mode: DocMode.page };
+    await t.throwsAsync(
+      nas.gql({
+        query: mentionUserMutation,
+        variables: {
+          input: { userId: inbox.userId, workspaceId: other.id, doc },
+        },
+      }),
+      { message: `Mentioned user can not access doc ${docId}.` }
+    );
+    await nas.gql({
+      query: createCommentMutation,
+      variables: {
+        input: {
+          workspaceId: other.id,
+          docId,
+          docMode: doc.mode,
+          docTitle: doc.title,
+          content: {
+            type: 'paragraph',
+            content: [{ type: 'text', text: 'Hello' }],
+          },
+          mentions: [inbox.userId],
+        },
+      },
+    });
+    t.is(
+      await db.notification.count({
+        where: { userId: inbox.userId, type: 'CommentMention' },
+      }),
+      0
+    );
+    // Simulate stored rows from before registration was checked on write.
+    const mention = {
+      userId: inbox.userId,
+      type: 'Mention' as const,
+      level: 'Default' as const,
+      body: { doc, createdByUserId: otherOwner.id },
+    };
+    await db.notification.createMany({
+      data: [
+        { ...mention, body: { ...mention.body, workspaceId: other.id } },
+        { ...mention, read: true },
+      ],
+    });
+    const retained = await db.notification.create({
+      data: {
+        ...mention,
+        body: {
+          createdByUserId: owner.id,
+          workspaceId: workspace.id,
+          doc: { id: randomUUID(), title: 'Document in A', mode: DocMode.page },
+        },
+      },
+    });
     nas.clearAuth();
     t.deepEqual((await nas.GET(`/api/auth/invite/${id}`).expect(200)).body, {
       valid: false,
@@ -270,7 +328,12 @@ e2e.serial(
       query: listNotificationsQuery,
       variables: { pagination: { first: 10 } },
     });
-    t.is(currentUser?.notifications.totalCount, 0);
+    t.is(currentUser?.notifications.totalCount, 1);
+    t.deepEqual(
+      currentUser?.notifications.edges.map(edge => edge.node.id),
+      [retained.id]
+    );
+    t.is(await db.notification.count({ where: { userId: inbox.userId } }), 1);
     t.is(await db.notification.count({ where: inbox }), 0);
     t.is(
       (

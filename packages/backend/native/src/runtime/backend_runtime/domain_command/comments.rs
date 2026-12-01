@@ -104,7 +104,14 @@ pub(super) async fn create_comment_notifications(
   notify_user_ids.extend(mention_user_ids.iter().cloned());
   notify_user_ids.remove(sender_user_id);
   let mut created = Vec::new();
-  for user_id in notify_user_ids {
+  // Check registration before doc access so a claim cannot reuse a placeholder's old grant.
+  let recipients =
+    sqlx::query_scalar::<_, String>("SELECT id FROM users WHERE registered AND id = ANY($1) ORDER BY id")
+      .bind(notify_user_ids.into_iter().collect::<Vec<_>>())
+      .fetch_all(&mut **transaction)
+      .await
+      .map_err(|error| RuntimeError::database("load registered comment recipients", error))?;
+  for user_id in recipients {
     if !authorizer
       .authorize_doc_action_in(
         transaction,

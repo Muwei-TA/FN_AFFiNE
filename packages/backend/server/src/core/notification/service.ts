@@ -150,6 +150,10 @@ export class NotificationService {
     this.logger.debug(`Comment email sent to user ${receiver.id}`);
   }
 
+  async isRegisteredRecipient(userId: string) {
+    return (await this.models.user.get(userId))?.registered === true;
+  }
+
   async createMention(input: MentionNotificationCreate) {
     const notification = await this.models.notification.createMention(input);
     await this.sendMentionEmail(input, notification.id);

@@ -28,7 +28,7 @@ export const MemberOptions = ({
   goToTeamBilling: () => void;
 }) => {
   const t = useI18n();
-  const { baseUrl } = useService(ServerService).server;
+  const { id: serverId, baseUrl } = useService(ServerService).server;
   const membersService = useService(WorkspaceMembersService);
   const permission = useService(WorkspacePermissionService).permission;
   const canManageAdmins = useLiveData(permission.canManageAdmins$);
@@ -206,14 +206,23 @@ export const MemberOptions = ({
 
   const copyInvitation = useCallback(
     async (inviteId: string) => {
+      const base = baseUrl.replace(/\/+$/, '');
+      const subPath =
+        serverId === 'affine-cloud'
+          ? environment.subPath?.replace(/^\/+|\/+$/g, '')
+          : '';
+      const inviteBase =
+        subPath && !new URL(base).pathname.endsWith('/' + subPath)
+          ? `${base}/${subPath}`
+          : base;
       const copied = await copyTextToClipboard(
-        `${baseUrl.replace(/\/+$/, '')}/invite/${inviteId}`
+        `${inviteBase}/invite/${inviteId}`
       );
       if (copied)
         notify.success({ title: t['com.affine.nas.invite.copied']() });
       else notify.error({ title: t['com.affine.nas.invite.copy-failed']() });
     },
-    [baseUrl, t]
+    [baseUrl, serverId, t]
   );
 
   const refreshInvitation = useCallback(async () => {

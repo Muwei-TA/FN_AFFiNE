@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// @vitest-environment-options {"url":"https://nas-a.local"}
+// @vitest-environment-options {"url":"https://nas-a.local/other"}
 import { Permission, WorkspaceMemberStatus } from '@affine/graphql';
 import {
   cleanup,
@@ -21,7 +21,7 @@ const {
 } = vi.hoisted(() => ({
   copyTextToClipboard: vi.fn(),
   refreshMemberInvitation: vi.fn(),
-  server: { baseUrl: 'https://nas-b.local/affine' },
+  server: { id: 'saved-server', baseUrl: 'https://nas-b.local/affine' },
   serverToken: class {},
   membersToken: class {},
   permissionToken: class {},
@@ -80,17 +80,45 @@ const expiredMember = {
 
 afterEach(() => {
   cleanup();
-  server.baseUrl = 'https://nas-b.local/affine';
+  Object.assign(server, {
+    id: 'saved-server',
+    baseUrl: 'https://nas-b.local/affine',
+  });
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
 
-test.each(['https://nas-b.local/affine', 'https://nas-b.local/affine///'])(
-  'owner copies active and rotated invitations from workspace server %s',
-  async baseUrl => {
-    server.baseUrl = baseUrl;
-    expect(window.location.origin).toBe('https://nas-a.local');
-    vi.stubGlobal('environment', { isSelfHosted: true, subPath: '/portal' });
+test.each([
+  ['affine-cloud', 'https://nas-a.local', '', 'https://nas-a.local'],
+  [
+    'affine-cloud',
+    'https://nas-a.local/',
+    '/affine',
+    'https://nas-a.local/affine',
+  ],
+  [
+    'affine-cloud',
+    'https://nas-a.local/affine/',
+    '/affine/',
+    'https://nas-a.local/affine',
+  ],
+  [
+    'saved-server',
+    'https://nas-b.local/affine',
+    '/other',
+    'https://nas-b.local/affine',
+  ],
+  [
+    'saved-server',
+    'https://nas-b.local/affine///',
+    '/other',
+    'https://nas-b.local/affine',
+  ],
+])(
+  'copies active and refreshed invitations for %s at %s with subPath "%s"',
+  async (id, baseUrl, subPath, expectedBase) => {
+    Object.assign(server, { id, baseUrl });
+    vi.stubGlobal('environment', { isSelfHosted: true, subPath });
     copyTextToClipboard.mockResolvedValue(true);
     refreshMemberInvitation.mockResolvedValue({ inviteId: 'new-link' });
     render(
@@ -106,7 +134,7 @@ test.each(['https://nas-b.local/affine', 'https://nas-b.local/affine///'])(
       screen.getByRole('button', { name: 'com.affine.nas.invite.copy' })
     );
     expect(copyTextToClipboard).toHaveBeenCalledWith(
-      'https://nas-b.local/affine/invite/old-link'
+      `${expectedBase}/invite/old-link`
     );
     fireEvent.click(
       screen.getByRole('button', { name: 'com.affine.nas.invite.refresh' })
@@ -114,7 +142,7 @@ test.each(['https://nas-b.local/affine', 'https://nas-b.local/affine///'])(
     expect(refreshMemberInvitation).toHaveBeenCalledWith('user');
     await waitFor(() =>
       expect(copyTextToClipboard).toHaveBeenCalledWith(
-        'https://nas-b.local/affine/invite/new-link'
+        `${expectedBase}/invite/new-link`
       )
     );
   }

@@ -124,12 +124,12 @@ pub(super) async fn complete(
     .execute(&mut *tx)
     .await
     .map_err(|error| RuntimeError::database("revoke other placeholder invitations", error))?;
-    sqlx::query("DELETE FROM notifications WHERE user_id=$1 AND type='Invitation' AND body->>'workspaceId'<>$2")
+    sqlx::query("DELETE FROM notifications WHERE user_id=$1 AND (body->>'workspaceId') IS DISTINCT FROM $2")
       .bind(&user_id)
       .bind(invitation.workspace_id())
       .execute(&mut *tx)
       .await
-      .map_err(|error| RuntimeError::database("remove other placeholder invitations from inbox", error))?;
+      .map_err(|error| RuntimeError::database("remove other placeholder notifications from inbox", error))?;
     // The doc_grants DELETE trigger advances the affected workspaces' sync permission generation.
     changed_workspaces = sqlx::query_scalar(
       r#"WITH removed AS (

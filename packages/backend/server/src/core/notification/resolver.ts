@@ -120,8 +120,9 @@ export class UserNotificationResolver {
       .user(me.id)
       .doc(parsedInput.body.workspaceId, parsedInput.body.doc.id)
       .assert('Doc.Update');
-    // mention user can read the doc
+    // Check registration first so doc access is evaluated after any placeholder claim.
     if (
+      !(await this.service.isRegisteredRecipient(parsedInput.userId)) ||
       !(await this.ac
         .user(parsedInput.userId)
         .doc(parsedInput.body.workspaceId, parsedInput.body.doc.id)

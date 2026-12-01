@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mock } from 'node:test';
 
+import { PrismaClient } from '@prisma/client';
 import test from 'ava';
 
 import { createModule } from '../../__tests__/create-module';
@@ -21,6 +22,19 @@ let user: User;
 let createdBy: User;
 let workspace: Workspace;
 let docId: string;
+
+async function setCreationOrder(...rows: { id: string }[]) {
+  const db = module.get(PrismaClient);
+  const start = Date.now() - rows.length;
+  await Promise.all(
+    rows.map(({ id }, index) =>
+      db.notification.update({
+        where: { id },
+        data: { createdAt: new Date(start + index) },
+      })
+    )
+  );
+}
 
 test.beforeEach(async () => {
   user = await module.create(Mockers.User);
@@ -170,6 +184,7 @@ test('should find many notifications by user id, order by createdAt descending',
       inviteId,
     },
   });
+  await setCreationOrder(notification1, notification2);
   const notifications = await models.notification.findManyByUserId(user.id);
   t.is(notifications.length, 2);
   t.is(notifications[0].id, notification2.id);
@@ -299,6 +314,12 @@ test('should find many notifications by user id, order by createdAt descending, 
       inviteId: randomUUID(),
     },
   });
+  await setCreationOrder(
+    notification1,
+    notification2,
+    notification3,
+    notification4
+  );
   const notifications = await models.notification.findManyByUserId(user.id, {
     offset: 0,
     first: 2,

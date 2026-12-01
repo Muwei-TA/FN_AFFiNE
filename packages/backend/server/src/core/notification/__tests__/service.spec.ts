@@ -488,6 +488,25 @@ test('should throw error on mark notification as read if notification user is no
   );
 });
 
+test('unregistered recipients cannot receive mention or comment notifications', async t => {
+  const placeholder = await module.create(Mockers.User, { registered: false });
+  const input = {
+    userId: placeholder.id,
+    body: {
+      workspaceId: workspace.id,
+      createdByUserId: owner.id,
+      doc: { id: randomUUID(), title: 'Document', mode: DocMode.page },
+      commentId: randomUUID(),
+    },
+  };
+  const sent = mailer.send.callCount;
+  await t.throwsAsync(notificationService.createMention(input));
+  await t.throwsAsync(notificationService.createComment(input, true));
+  await t.throwsAsync(notificationService.createComment(input));
+  t.is(await notificationService.countByUserId(placeholder.id), 0);
+  t.is(mailer.send.callCount, sent);
+});
+
 test('should use latest doc title in mention notification', async t => {
   const docId = randomUUID();
 

@@ -246,9 +246,12 @@ export class NotificationModel extends BaseModel {
 
   // #region common
 
-  private async create(data: Prisma.NotificationUncheckedCreateInput) {
+  private async create({
+    userId,
+    ...data
+  }: Prisma.NotificationUncheckedCreateInput) {
     return await this.db.notification.create({
-      data,
+      data: { ...data, user: { connect: { id: userId, registered: true } } },
     });
   }
 
