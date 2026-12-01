@@ -24,8 +24,11 @@ export class AffineKeyboardToolbarWidget extends WidgetComponent<RootBlockModel>
 
   private _initialInputMode: string = '';
 
-  get keyboard(): VirtualKeyboardProviderWithAction & { fallback?: boolean } {
-    const provider = this.std.get(VirtualKeyboardProvider);
+  get keyboard():
+    | (VirtualKeyboardProviderWithAction & { fallback?: boolean })
+    | undefined {
+    const provider = this.std.getOptional(VirtualKeyboardProvider);
+    if (!provider) return undefined;
     if (isVirtualKeyboardProviderWithAction(provider)) return provider;
 
     return {
@@ -61,6 +64,9 @@ export class AffineKeyboardToolbarWidget extends WidgetComponent<RootBlockModel>
   override connectedCallback(): void {
     super.connectedCallback();
 
+    const keyboard = this.keyboard;
+    if (!keyboard) return;
+
     this.disposables.add(
       effect(() => {
         this._show$.value = this.std.event.active$.value;
@@ -68,7 +74,7 @@ export class AffineKeyboardToolbarWidget extends WidgetComponent<RootBlockModel>
     );
 
     const rootComponent = this.block?.rootComponent;
-    if (rootComponent && this.keyboard.fallback) {
+    if (rootComponent && keyboard.fallback) {
       this._initialInputMode = rootComponent.inputMode;
       this.disposables.add(() => {
         rootComponent.inputMode = this._initialInputMode;
@@ -108,10 +114,13 @@ export class AffineKeyboardToolbarWidget extends WidgetComponent<RootBlockModel>
 
     if (!this.block?.rootComponent) return nothing;
 
+    const keyboard = this.keyboard;
+    if (!keyboard) return nothing;
+
     return html`<blocksuite-portal
       .shadowDom=${false}
       .template=${html`<affine-keyboard-toolbar
-        .keyboard=${this.keyboard}
+        .keyboard=${keyboard}
         .config=${this.config}
         .rootComponent=${this.block.rootComponent}
       ></affine-keyboard-toolbar>`}

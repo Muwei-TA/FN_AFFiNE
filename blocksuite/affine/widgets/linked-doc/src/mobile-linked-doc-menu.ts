@@ -148,7 +148,7 @@ export class AffineMobileLinkedDocMenu extends SignalWatcher(
   }
 
   get keyboard() {
-    return this.context.std.get(VirtualKeyboardProvider);
+    return this.context.std.getOptional(VirtualKeyboardProvider);
   }
 
   override connectedCallback() {
@@ -204,7 +204,7 @@ export class AffineMobileLinkedDocMenu extends SignalWatcher(
       return nothing;
     }
 
-    this.style.bottom = `${this.keyboard.height$.value}px`;
+    this.style.bottom = `${this.keyboard?.height$.value ?? 0}px`;
 
     return html`
       ${join(groups.map(this._renderGroup), html`<div class="divider"></div>`)}
