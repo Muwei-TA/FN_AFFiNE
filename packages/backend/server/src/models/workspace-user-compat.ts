@@ -25,6 +25,7 @@ export type WorkspaceUserCompat = {
   inviterId: string | null;
   createdAt: Date;
   updatedAt: Date;
+  invitationExpiresAt?: Date | null;
   user?: Pick<User, keyof typeof workspaceUserSelect>;
 };
 
@@ -46,6 +47,7 @@ type WorkspaceUserCompatRow = {
   inviterId: string | null;
   createdAt: Date;
   updatedAt: Date;
+  invitationExpiresAt?: Date | null;
   userName: string;
   userEmail: string;
   userAvatarUrl: string | null;
@@ -66,6 +68,28 @@ export function openInvitationFilter() {
 // Used by member listing, search and the administration panel (invitation alias wi).
 export const openInvitationSql = Prisma.sql`wi.status IN ('pending', 'waiting_review', 'waiting_seat')
   AND (wi.expires_at IS NULL OR wi.expires_at > CURRENT_TIMESTAMP)`;
+
+const refreshableInvitationSql = Prisma.sql`wi.kind = 'email' AND wi.status IN ('pending', 'expired')`;
+
+function listedInvitationSql(includeExpired = false) {
+  return includeExpired
+    ? Prisma.sql`(${openInvitationSql} OR (${refreshableInvitationSql}))`
+    : openInvitationSql;
+}
+
+export function memberInvitationFields(
+  row: WorkspaceUserCompat,
+  canManage: boolean
+) {
+  const canShare =
+    canManage &&
+    row.source === WorkspaceMemberSource.Email &&
+    row.status === WorkspaceMemberStatus.Pending;
+  return {
+    inviteId: canShare ? row.id : '',
+    invitationExpiresAt: canShare ? (row.invitationExpiresAt ?? null) : null,
+  };
+}
 
 export function workspaceMemberToCompat(
   member: WorkspaceMemberWithUser
@@ -97,6 +121,7 @@ export function workspaceInvitationToCompat(
     inviterId: invitation.inviterUserId,
     createdAt: invitation.createdAt,
     updatedAt: invitation.updatedAt,
+    invitationExpiresAt: invitation.expiresAt,
     ...(invitation.inviteeUser ? { user: invitation.inviteeUser } : {}),
   };
 }
@@ -114,6 +139,7 @@ function rawCompatRowToCompat(
     inviterId: row.inviterId,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
+    invitationExpiresAt: row.invitationExpiresAt,
     user: {
       id: row.userId,
       name: row.userName,
@@ -126,7 +152,12 @@ function rawCompatRowToCompat(
 export async function queryCompatRows(
   db: WorkspaceUserCompatDb,
   workspaceId: string,
-  pagination: { first: number; offset: number; after?: string | Date }
+  pagination: {
+    first: number;
+    offset: number;
+    after?: string | Date;
+    includeExpired?: boolean;
+  }
 ) {
   const after = pagination.after
     ? Prisma.sql`AND created_at >= ${pagination.after}::timestamptz`
@@ -151,6 +182,7 @@ export async function queryCompatRows(
         NULL::varchar AS "inviterId",
         wm.created_at AS "createdAt",
         wm.updated_at AS "updatedAt",
+        NULL::timestamptz AS "invitationExpiresAt",
         u.name AS "userName",
         u.email AS "userEmail",
         u.avatar_url AS "userAvatarUrl",
@@ -180,13 +212,14 @@ export async function queryCompatRows(
         wi.inviter_user_id AS "inviterId",
         wi.created_at AS "createdAt",
         wi.updated_at AS "updatedAt",
+        CASE WHEN wi.status = 'expired' THEN COALESCE(wi.expires_at, wi.updated_at) ELSE wi.expires_at END AS "invitationExpiresAt",
         u.name AS "userName",
         u.email AS "userEmail",
         u.avatar_url AS "userAvatarUrl",
         wi.created_at AS created_at
       FROM workspace_invitations wi
       INNER JOIN users u ON u.id = wi.invitee_user_id
-      WHERE wi.workspace_id = ${workspaceId} AND ${openInvitationSql}
+      WHERE wi.workspace_id = ${workspaceId} AND ${listedInvitationSql(pagination.includeExpired)}
     ) roles
     WHERE true
       ${after}
@@ -201,7 +234,12 @@ export async function searchCompatRows(
   db: WorkspaceUserCompatDb,
   workspaceId: string,
   query: string,
-  pagination: { first: number; offset: number; after?: string | Date }
+  pagination: {
+    first: number;
+    offset: number;
+    after?: string | Date;
+    includeExpired?: boolean;
+  }
 ) {
   const after = pagination.after
     ? Prisma.sql`AND created_at >= ${pagination.after}::timestamptz`
@@ -226,6 +264,7 @@ export async function searchCompatRows(
         NULL::varchar AS "inviterId",
         wm.created_at AS "createdAt",
         wm.updated_at AS "updatedAt",
+        NULL::timestamptz AS "invitationExpiresAt",
         u.name AS "userName",
         u.email AS "userEmail",
         u.avatar_url AS "userAvatarUrl",
@@ -255,13 +294,14 @@ export async function searchCompatRows(
         wi.inviter_user_id AS "inviterId",
         wi.created_at AS "createdAt",
         wi.updated_at AS "updatedAt",
+        CASE WHEN wi.status = 'expired' THEN COALESCE(wi.expires_at, wi.updated_at) ELSE wi.expires_at END AS "invitationExpiresAt",
         u.name AS "userName",
         u.email AS "userEmail",
         u.avatar_url AS "userAvatarUrl",
         wi.created_at AS created_at
       FROM workspace_invitations wi
       INNER JOIN users u ON u.id = wi.invitee_user_id
-      WHERE wi.workspace_id = ${workspaceId} AND ${openInvitationSql}
+      WHERE wi.workspace_id = ${workspaceId} AND ${listedInvitationSql(pagination.includeExpired)}
     ) roles
     WHERE ("userEmail" ILIKE ${`%${query}%`} OR "userName" ILIKE ${`%${query}%`})
       ${after}
@@ -274,14 +314,26 @@ export async function searchCompatRows(
 
 export async function countWorkspaceUsers(
   db: WorkspaceUserCompatDb,
-  workspaceId: string
+  workspaceId: string,
+  includeExpired = false
 ) {
+  const filter = openInvitationFilter();
   const [members, invitations] = await Promise.all([
     db.workspaceMember.count({
       where: { workspaceId, state: 'active' },
     }),
     db.workspaceInvitation.count({
-      where: { workspaceId, ...openInvitationFilter() },
+      where: {
+        workspaceId,
+        ...(includeExpired
+          ? {
+              OR: [
+                filter,
+                { kind: 'email', status: { in: ['pending', 'expired'] } },
+              ],
+            }
+          : filter),
+      },
     }),
   ]);
   return members + invitations;

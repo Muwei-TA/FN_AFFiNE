@@ -35,6 +35,7 @@ import {
 } from '../../../base';
 import type { GraphqlContext } from '../../../base/graphql';
 import { Models, type WorkspaceUserCompat } from '../../../models';
+import { memberInvitationFields } from '../../../models/workspace-user-compat';
 import { CurrentUser } from '../../auth';
 import {
   backendRuntimeErrorCode,
@@ -96,6 +97,7 @@ export class WorkspaceMemberResolver {
   ) {}
 
   private async assertWorkspaceNameCanInvite(workspaceId: string) {
+    if (env.selfhosted) return;
     const workspace = await this.workspaceService.getWorkspaceInfo(workspaceId);
     if (containsUrlOrDomain(workspace.name)) {
       throw new ActionForbidden(
@@ -116,8 +118,18 @@ export class WorkspaceMemberResolver {
     description: 'member count of workspace',
     complexity: 2,
   })
-  memberCount(@Parent() workspace: WorkspaceType) {
-    return this.models.workspaceUser.count(workspace.id);
+  async memberCount(
+    @Parent() workspace: WorkspaceType,
+    @CurrentUser() user?: CurrentUser
+  ) {
+    const includeExpired =
+      env.selfhosted &&
+      !!user &&
+      (await this.ac
+        .user(user.id)
+        .workspace(workspace.id)
+        .can('Workspace.Users.Manage'));
+    return this.models.workspaceUser.count(workspace.id, includeExpired);
   }
 
   @ResolveField(() => [InviteUserType], {
@@ -131,41 +143,62 @@ export class WorkspaceMemberResolver {
     @Args('take', { type: () => Int, nullable: true }) take?: number,
     @Args('query', { type: () => String, nullable: true }) query?: string
   ) {
+    const access = this.ac.user(user.id).workspace(workspace.id);
+    await access.assert('Workspace.Users.Read');
+    const canManage = await access.can('Workspace.Users.Manage');
+    const pagination = {
+      offset: skip ?? 0,
+      first: take ?? 8,
+      includeExpired: canManage && env.selfhosted,
+    };
+    if (query && query.length > 255) {
+      throw new QueryTooLong({ max: 255 });
+    }
+    const rows = query
+      ? await this.models.workspaceUser.search(workspace.id, query, pagination)
+      : (await this.models.workspaceUser.paginate(workspace.id, pagination))[0];
+
+    return rows.map(row => ({
+      ...row.user,
+      permission: Number(row.type),
+      role: Number(row.type),
+      ...memberInvitationFields(row, canManage),
+      status: row.status,
+    }));
+  }
+
+  @Mutation(() => InviteResult)
+  async refreshMemberInvitation(
+    @CurrentUser() user: CurrentUser,
+    @Args('workspaceId') workspaceId: string,
+    @Args('userId') userId: string
+  ): Promise<InviteResult> {
     await this.ac
       .user(user.id)
-      .workspace(workspace.id)
-      .assert('Workspace.Users.Read');
+      .workspace(workspaceId)
+      .assert('Workspace.Users.Manage');
+    if (!env.selfhosted) throw new ActionForbidden();
 
-    if (query) {
-      if (query.length > 255) {
-        throw new QueryTooLong({ max: 255 });
+    try {
+      const result = await this.runtime.refreshWorkspaceInvitationV1(
+        workspaceId,
+        user.id,
+        userId
+      );
+      this.event.emit('workspace.members.updated', { workspaceId });
+      this.event.emit('workspace.members.invite', {
+        inviterId: user.id,
+        inviteId: result.invitationId,
+      });
+      return { email: result.email, inviteId: result.invitationId };
+    } catch (error) {
+      switch (backendRuntimeErrorCode(error)) {
+        case 'workspace_invitation_not_found':
+          throw new InvalidInvitation();
+        case 'workspace_users_manage_forbidden':
+          throw new ActionForbidden();
       }
-
-      const list = await this.models.workspaceUser.search(workspace.id, query, {
-        offset: skip ?? 0,
-        first: take ?? 8,
-      });
-
-      return list.map(({ status, type, user }) => ({
-        ...user,
-        permission: Number(type),
-        role: Number(type),
-        inviteId: user?.id ?? '',
-        status,
-      }));
-    } else {
-      const [list] = await this.models.workspaceUser.paginate(workspace.id, {
-        offset: skip ?? 0,
-        first: take ?? 8,
-      });
-
-      return list.map(({ status, type, user }) => ({
-        ...user,
-        permission: Number(type),
-        role: Number(type),
-        inviteId: user?.id ?? '',
-        status,
-      }));
+      throw error;
     }
   }
 
@@ -585,10 +618,8 @@ export class WorkspaceMemberResolver {
       await this.acceptInvitationByEmail(role);
     } else {
       // invitation by link
-      const invitation = await this.cache.get<{
-        workspaceId: string;
-        inviterUserId: string;
-      }>(`workspace:inviteLinkId:${inviteId}`);
+      const invitation =
+        await this.workspaceService.getInviteLinkById(inviteId);
 
       if (!invitation) {
         throw new InvalidInvitation();
@@ -668,10 +699,15 @@ export class WorkspaceMemberResolver {
         actorUserId: role.userId,
         targetUserId: role.userId,
         requireManagePermission: false,
+        invitationId: role.id,
       });
     } catch (error) {
-      if (backendRuntimeErrorCode(error) === 'seat_limit') {
-        throw new NoMoreSeat({ spaceId: role.workspaceId });
+      switch (backendRuntimeErrorCode(error)) {
+        case 'seat_limit':
+          throw new NoMoreSeat({ spaceId: role.workspaceId });
+        case 'workspace_invitation_not_found':
+        case 'workspace_invitation_not_activatable':
+          throw new InvalidInvitation();
       }
       throw error;
     }

@@ -6,6 +6,7 @@ import type { SendMailCommand } from '../../core/mail/types';
 import { MailName } from '../../mails';
 
 export class MockMailer {
+  configured = true;
   send = Sinon.createStubInstance(Mailer).send.resolves(true);
   skip = Sinon.createStubInstance(Mailer).skip.resolves(false);
   trySend(command: SendMailCommand) {

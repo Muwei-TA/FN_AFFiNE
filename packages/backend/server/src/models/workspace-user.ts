@@ -296,6 +296,22 @@ export class WorkspaceUserModel extends BaseModel {
     return null;
   }
 
+  async getEmailInvitation(id: string) {
+    return this.db.workspaceInvitation.findUnique({
+      where: { id, kind: 'email' },
+      include: {
+        inviteeUser: {
+          select: {
+            email: true,
+            registered: true,
+            password: true,
+            disabled: true,
+          },
+        },
+      },
+    });
+  }
+
   async getById(id: string) {
     const member = await this.db.workspaceMember.findFirst({
       where: { id },
@@ -378,8 +394,8 @@ export class WorkspaceUserModel extends BaseModel {
     return list.map(l => l.user);
   }
 
-  async count(workspaceId: string) {
-    return await countWorkspaceUsers(this.db, workspaceId);
+  async count(workspaceId: string, includeExpired?: boolean) {
+    return await countWorkspaceUsers(this.db, workspaceId, includeExpired);
   }
 
   /**
@@ -420,24 +436,32 @@ export class WorkspaceUserModel extends BaseModel {
     return await hasSharedWorkspace(this.db, userId, otherUserId);
   }
 
-  async paginate(workspaceId: string, pagination: PaginationInput) {
+  async paginate(
+    workspaceId: string,
+    pagination: PaginationInput & { includeExpired?: boolean }
+  ) {
     const rows = await queryCompatRows(this.db, workspaceId, {
       first: pagination.first,
       offset: pagination.offset + (pagination.after ? 1 : 0),
       after: pagination.after ?? undefined,
+      includeExpired: pagination.includeExpired,
     });
-    return [rows, await this.count(workspaceId)] as const;
+    return [
+      rows,
+      await this.count(workspaceId, pagination.includeExpired),
+    ] as const;
   }
 
   async search(
     workspaceId: string,
     query: string,
-    pagination: PaginationInput
+    pagination: PaginationInput & { includeExpired?: boolean }
   ) {
     return await searchCompatRows(this.db, workspaceId, query, {
       first: pagination.first,
       offset: pagination.offset + (pagination.after ? 1 : 0),
       after: pagination.after ?? undefined,
+      includeExpired: pagination.includeExpired,
     });
   }
 

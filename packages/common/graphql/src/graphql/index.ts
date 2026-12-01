@@ -3104,6 +3104,17 @@ export const createInviteLinkMutation = {
 }`,
 };
 
+export const refreshMemberInvitationMutation = {
+  id: 'refreshMemberInvitationMutation' as const,
+  op: 'refreshMemberInvitation',
+  query: `mutation refreshMemberInvitation($workspaceId: String!, $userId: String!) {
+  refreshMemberInvitation(workspaceId: $workspaceId, userId: $userId) {
+    email
+    inviteId
+  }
+}`,
+};
+
 export const revokeInviteLinkMutation = {
   id: 'revokeInviteLinkMutation' as const,
   op: 'revokeInviteLink',

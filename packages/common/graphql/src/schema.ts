@@ -1638,7 +1638,9 @@ export interface InviteUserType {
   /** User password has been set */
   hasPassword: Maybe<Scalars['Boolean']['output']>;
   id: Scalars['ID']['output'];
-  /** Invite id */
+  /** Email invitation expiration */
+  invitationExpiresAt: Maybe<Scalars['DateTime']['output']>;
+  /** Email invitation ID available to member managers */
   inviteId: Scalars['String']['output'];
   /** User name */
   name: Maybe<Scalars['String']['output']>;
@@ -1924,10 +1926,11 @@ export interface Mutation {
   readNotification: Scalars['Boolean']['output'];
   reconcileAdminPayment: AdminPaymentResolution;
   recoverDoc: Scalars['DateTime']['output'];
+  /** Remove user avatar */
+  refreshMemberInvitation: InviteResult;
   /** Refresh current user subscriptions and return latest. */
   refreshUserSubscriptions: Array<SubscriptionType>;
   releaseDeletedBlobs: Scalars['Boolean']['output'];
-  /** Remove user avatar */
   removeAvatar: RemoveAvatar;
   /** Remove a workspace artifact */
   removeWorkspaceArtifact: Scalars['Boolean']['output'];
@@ -2252,6 +2255,11 @@ export interface MutationReconcileAdminPaymentArgs {
 export interface MutationRecoverDocArgs {
   guid: Scalars['String']['input'];
   timestamp: Scalars['DateTime']['input'];
+  workspaceId: Scalars['String']['input'];
+}
+
+export interface MutationRefreshMemberInvitationArgs {
+  userId: Scalars['String']['input'];
   workspaceId: Scalars['String']['input'];
 }
 
@@ -7922,6 +7930,20 @@ export type CreateInviteLinkMutation = {
   };
 };
 
+export type RefreshMemberInvitationMutationVariables = Exact<{
+  workspaceId: Scalars['String']['input'];
+  userId: Scalars['String']['input'];
+}>;
+
+export type RefreshMemberInvitationMutation = {
+  __typename?: 'Mutation';
+  refreshMemberInvitation: {
+    __typename?: 'InviteResult';
+    email: string;
+    inviteId: string | null;
+  };
+};
+
 export type RevokeInviteLinkMutationVariables = Exact<{
   workspaceId: Scalars['String']['input'];
 }>;
@@ -8926,6 +8948,11 @@ export type Mutations =
       name: 'createInviteLinkMutation';
       variables: CreateInviteLinkMutationVariables;
       response: CreateInviteLinkMutation;
+    }
+  | {
+      name: 'refreshMemberInvitationMutation';
+      variables: RefreshMemberInvitationMutationVariables;
+      response: RefreshMemberInvitationMutation;
     }
   | {
       name: 'revokeInviteLinkMutation';

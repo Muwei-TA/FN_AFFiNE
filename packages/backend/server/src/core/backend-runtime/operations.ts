@@ -575,9 +575,24 @@ export class BackendRuntimeCoreOperations {
     actorUserId: string;
     targetUserId: string;
     requireManagePermission: boolean;
+    invitationId?: string;
   }) {
     return await this.measured('activateWorkspaceSeatV1', rt =>
       this.quotaRuntime(rt).activateWorkspaceSeatV1(input)
+    );
+  }
+
+  async refreshWorkspaceInvitationV1(
+    workspaceId: string,
+    actorUserId: string,
+    userId: string
+  ) {
+    return await this.measured('refreshWorkspaceInvitationV1', rt =>
+      this.quotaRuntime(rt).refreshWorkspaceInvitationV1(
+        workspaceId,
+        actorUserId,
+        userId
+      )
     );
   }
 

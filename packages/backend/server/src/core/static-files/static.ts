@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { Injectable, OnModuleInit } from '@nestjs/common';
@@ -37,9 +38,16 @@ export class StaticFilesResolver implements OnModuleInit {
     const rootPath = basePath || '/';
     const staticPath = join(env.projectRoot, 'static');
     const adminPath = join(staticPath, 'admin');
-    const mobilePath = !env.selfhosted && env.namespaces.canary
-      ? join(staticPath, 'mobile')
-      : staticPath;
+    const entry = (root: string) => {
+      const selfhost = join(root, 'selfhost.html');
+      return env.selfhosted && existsSync(selfhost)
+        ? selfhost
+        : join(root, 'index.html');
+    };
+    const mobilePath =
+      !env.selfhosted && env.namespaces.canary
+        ? join(staticPath, 'mobile')
+        : staticPath;
 
     const staticAsset = serveStatic(staticPath, {
       redirect: false,
@@ -87,7 +95,7 @@ export class StaticFilesResolver implements OnModuleInit {
     // /admin
     app.use(basePath + '/admin', adminAsset);
     app.get([basePath + '/admin', basePath + '/admin/*path'], (_req, res) => {
-      res.sendFile(join(adminPath, 'index.html'));
+      res.sendFile(entry(adminPath));
     });
 
     // /_plugin|/assets|/fonts|/imgs|/js|/plugins|/static
@@ -133,7 +141,7 @@ export class StaticFilesResolver implements OnModuleInit {
         }
 
         const root = isMobileRequest(req.headers) ? mobilePath : staticPath;
-        res.sendFile(join(root, 'index.html'));
+        res.sendFile(entry(root));
       }
     );
   }

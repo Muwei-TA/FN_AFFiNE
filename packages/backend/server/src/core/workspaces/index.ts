@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 
+import { AuthModule } from '../auth';
 import { DocStorageModule } from '../doc';
 import { DocRendererModule } from '../doc-renderer';
 import { FeatureModule } from '../features';
@@ -16,6 +17,7 @@ import {
 } from './abuse';
 import { WorkspacesController } from './controller';
 import { WorkspaceEvents } from './event';
+import { WorkspaceInviteAuthController } from './invite-auth.controller';
 import { WorkspaceRealtimeModule } from './realtime.module';
 import {
   DocHistoryResolver,
@@ -37,6 +39,7 @@ class WorkspaceAbuseModule {}
 
 @Module({
   imports: [
+    AuthModule,
     DocStorageModule,
     DocRendererModule,
     FeatureModule,
@@ -49,7 +52,7 @@ class WorkspaceAbuseModule {}
     WorkspaceRealtimeModule,
     WorkspaceAbuseModule,
   ],
-  controllers: [WorkspacesController],
+  controllers: [WorkspacesController, WorkspaceInviteAuthController],
   providers: [
     WorkspaceResolver,
     WorkspaceMemberResolver,

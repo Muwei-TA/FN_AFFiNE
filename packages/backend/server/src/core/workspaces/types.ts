@@ -53,8 +53,14 @@ export class InviteUserType extends OmitType(
   @Field(() => WorkspaceRole, { description: 'User role in workspace' })
   role!: WorkspaceRole;
 
-  @Field({ description: 'Invite id' })
+  @Field({ description: 'Email invitation ID available to member managers' })
   inviteId!: string;
+
+  @Field(() => Date, {
+    nullable: true,
+    description: 'Email invitation expiration',
+  })
+  invitationExpiresAt?: Date | null;
 
   @Field(() => WorkspaceMemberStatus, {
     description: 'Member invite status in workspace',

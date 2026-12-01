@@ -16,7 +16,10 @@ import {
   URLHelper,
 } from '../../base';
 import { Models } from '../../models';
-import type { WorkspaceUserCompat } from '../../models/workspace-user-compat';
+import {
+  memberInvitationFields,
+  type WorkspaceUserCompat,
+} from '../../models/workspace-user-compat';
 import type { CurrentUser } from '../auth';
 import { BackendRuntimeProvider } from '../backend-runtime';
 import type { RuntimeInvalidation } from '../backend-runtime/provider';
@@ -38,18 +41,24 @@ import {
 const workspaceInput = z.object({ workspaceId: z.string() }).strict();
 
 function serializeWorkspaceMember(
-  row: WorkspaceUserCompat
+  row: WorkspaceUserCompat,
+  canManage: boolean
 ): WorkspaceMemberSnapshot {
   if (!row.user) {
     throw new Error('Workspace member user is required');
   }
   const role = WorkspaceRole[row.type as WorkspaceRole];
+  const { inviteId, invitationExpiresAt } = memberInvitationFields(
+    row,
+    canManage
+  );
   return {
     ...row.user,
     avatarUrl: row.user.avatarUrl ?? null,
     permission: role,
     role,
-    inviteId: row.user.id,
+    inviteId,
+    invitationExpiresAt: invitationExpiresAt?.toISOString() ?? null,
     emailVerified: null,
     status: row.status,
   };
@@ -331,9 +340,11 @@ export class WorkspaceMembersRealtimeProvider implements OnModuleInit {
       query?: string;
     }
   ) {
-    await this.assertMembersRead(user.id, input.workspaceId);
-
+    const access = this.ac.user(user.id).workspace(input.workspaceId);
+    await access.assert('Workspace.Users.Read');
+    const canManage = await access.can('Workspace.Users.Manage');
     const pagination = {
+      includeExpired: canManage && env.selfhosted,
       offset: Math.max(input.skip ?? 0, 0),
       first: Math.min(
         Math.max(input.take ?? 8, 1),
@@ -351,8 +362,11 @@ export class WorkspaceMembersRealtimeProvider implements OnModuleInit {
         pagination
       );
       return {
-        members: members.map(serializeWorkspaceMember),
-        memberCount: await this.models.workspaceUser.count(input.workspaceId),
+        members: members.map(row => serializeWorkspaceMember(row, canManage)),
+        memberCount: await this.models.workspaceUser.count(
+          input.workspaceId,
+          pagination.includeExpired
+        ),
       };
     }
 
@@ -361,7 +375,7 @@ export class WorkspaceMembersRealtimeProvider implements OnModuleInit {
       pagination
     );
     return {
-      members: members.map(serializeWorkspaceMember),
+      members: members.map(row => serializeWorkspaceMember(row, canManage)),
       memberCount,
     };
   }

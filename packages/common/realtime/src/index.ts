@@ -139,6 +139,7 @@ export interface WorkspaceMemberSnapshot {
   permission: WorkspaceRoleSnapshot;
   role: WorkspaceRoleSnapshot;
   inviteId: string;
+  invitationExpiresAt?: string | null;
   emailVerified: boolean | null;
   status: string;
 }

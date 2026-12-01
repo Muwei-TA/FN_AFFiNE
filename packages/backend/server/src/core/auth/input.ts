@@ -56,6 +56,24 @@ export const SignInBodySchema = z
   })
   .strict();
 
+export const AuthInviteIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
+
+export const InviteSignupBodySchema = z
+  .object({
+    inviteId: AuthInviteIdSchema,
+    email: EmailSchema,
+    name: z.string().trim().min(1).max(200),
+    password: z.string().min(1).max(1024),
+  })
+  .strict();
+
+export const ChangePasswordBodySchema = z
+  .object({
+    currentPassword: z.string().min(1).max(1024),
+    newPassword: z.string().min(1).max(1024),
+  })
+  .strict();
+
 export const MagicLinkBodySchema = z
   .object({
     email: EmailSchema,

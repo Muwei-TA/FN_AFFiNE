@@ -1432,7 +1432,10 @@ type InviteUserType {
   hasPassword: Boolean
   id: ID!
 
-  """Invite id"""
+  """Email invitation expiration"""
+  invitationExpiresAt: DateTime
+
+  """Email invitation ID available to member managers"""
   inviteId: String!
 
   """User name"""
@@ -1744,6 +1747,7 @@ type Mutation {
   releaseDeletedBlobs(workspaceId: String!): Boolean!
 
   """Remove user avatar"""
+  refreshMemberInvitation(userId: String!, workspaceId: String!): InviteResult!
   removeAvatar: RemoveAvatar!
 
   """Remove a workspace artifact"""

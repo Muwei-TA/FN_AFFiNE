@@ -134,7 +134,14 @@ export class ServerService
       const [module, ...segments] = key.split('.');
       const descriptor = APP_CONFIG_DESCRIPTORS[module]?.[segments.join('.')];
       if (descriptor) {
-        set(visible, key, structuredClone(descriptor.default));
+        const inviteOnlySignup =
+          this.serverConfig.deploymentType === 'selfhosted' &&
+          (key === 'auth.allowSignup' || key === 'auth.allowSignupForOauth');
+        set(
+          visible,
+          key,
+          inviteOnlySignup ? false : structuredClone(descriptor.default)
+        );
       }
       if (has(file, key)) {
         set(visible, key, get(file, key));

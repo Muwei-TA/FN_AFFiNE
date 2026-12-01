@@ -483,6 +483,9 @@ test('workspace realtime providers register access, config, members and invite l
             async assert(action: string) {
               assertions.push({ userId, workspaceId, action });
             },
+            async can(action: string) {
+              return action === 'Workspace.Users.Manage' && userId === 'owner';
+            },
             async permissions() {
               return {
                 role: WorkspaceRole.Admin,
@@ -510,7 +513,8 @@ test('workspace realtime providers register access, config, members and invite l
           {
             id: 'invite',
             type: WorkspaceRole.Collaborator,
-            status: 'Accepted',
+            status: 'Pending',
+            source: 'Email',
             user: {
               id: 'u1',
               name: 'User',
@@ -588,6 +592,14 @@ test('workspace realtime providers register access, config, members and invite l
     }),
     { memberCount: 1 }
   );
+  const memberRequest = registry.getRequest('workspace.members.get');
+  const asMember = await memberRequest.handle(user, { workspaceId: 'space' });
+  const asOwner = await memberRequest.handle(
+    { ...user, id: 'owner' },
+    { workspaceId: 'space' }
+  );
+  t.is('members' in asMember && asMember.members[0].inviteId, '');
+  t.is('members' in asOwner && asOwner.members[0].inviteId, 'invite');
   t.like(
     await registry.getRequest('workspace.invite-link.get').handle(user, {
       workspaceId: 'space',

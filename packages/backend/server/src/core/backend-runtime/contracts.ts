@@ -234,7 +234,13 @@ export type RuntimeQuotaMethods = RuntimeInstance & {
     actorUserId: string;
     targetUserId: string;
     requireManagePermission: boolean;
+    invitationId?: string;
   }): Promise<boolean>;
+  refreshWorkspaceInvitationV1(
+    workspaceId: string,
+    actorUserId: string,
+    userId: string
+  ): Promise<RuntimeSeatReservationDecision['reservations'][number]>;
   reserveWorkspaceReviewSeatV1(input: {
     workspaceId: string;
     targetUserId: string;

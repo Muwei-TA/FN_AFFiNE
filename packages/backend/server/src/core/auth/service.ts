@@ -21,10 +21,12 @@ import {
 } from '../../base';
 import { Models, type User } from '../../models';
 import {
+  backendRuntimeErrorCode,
   BackendRuntimeProvider,
   type RuntimeQuotaSourceInput,
 } from '../backend-runtime';
 import { EntitlementService } from '../entitlement';
+import { validators } from '../utils/validators';
 import { AuthSessionService } from './auth-session';
 import { resolveCookiePrincipal } from './cookie-session';
 import { createDevUsers } from './dev';
@@ -75,7 +77,7 @@ export class AuthService implements OnApplicationBootstrap {
   }
 
   async onApplicationBootstrap() {
-    if (env.dev) {
+    if (env.dev && !env.selfhosted) {
       await createDevUsers(this.models, this.entitlement, this.rt);
     }
   }
@@ -151,6 +153,35 @@ export class AuthService implements OnApplicationBootstrap {
       }
       if (String(error).includes('wrong_sign_in_credentials')) {
         throw new WrongSignInCredentials({ email });
+      }
+      throw error;
+    }
+  }
+
+  async changePasswordWithCurrent(
+    user: CurrentUser,
+    currentPassword: string,
+    newPassword: string,
+    issue: SessionIssueInput
+  ) {
+    validators.assertValidPassword(
+      newPassword,
+      this.config.auth.passwordRequirements
+    );
+    try {
+      return await this.rt.executeAuthSessionCommandV1<NativeLoginResult>({
+        action: 'change_password_with_current',
+        userId: user.id,
+        currentPassword,
+        newPassword,
+        issue,
+      });
+    } catch (error) {
+      switch (backendRuntimeErrorCode(error)) {
+        case 'wrong_sign_in_method':
+          throw new WrongSignInMethod();
+        case 'wrong_sign_in_credentials':
+          throw new WrongSignInCredentials({ email: user.email });
       }
       throw error;
     }

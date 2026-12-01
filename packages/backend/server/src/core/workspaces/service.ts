@@ -106,15 +106,25 @@ export class WorkspaceService {
     return storageUserIds;
   }
 
-  async getInviteInfo(inviteId: string): Promise<InviteInfo> {
-    // invite link
-    const invite = await this.cache.get<InviteInfo>(
-      `workspace:inviteLinkId:${inviteId}`
+  async getInviteLinkById(inviteId: string) {
+    const link = await this.cache.get<{
+      workspaceId: string;
+      inviterUserId: string;
+    }>(`workspace:inviteLinkId:${inviteId}`);
+    if (!link) return null;
+    const current = await this.cache.get<{ inviteId: string }>(
+      `workspace:inviteLink:${link.workspaceId}`
     );
-    if (typeof invite?.workspaceId === 'string') {
+    return current?.inviteId === inviteId ? link : null;
+  }
+
+  async getInviteInfo(inviteId: string): Promise<InviteInfo> {
+    const invite = await this.getInviteLinkById(inviteId);
+    if (invite) {
       return {
         ...invite,
         isLink: true,
+        inviteeUserId: null,
       };
     }
 

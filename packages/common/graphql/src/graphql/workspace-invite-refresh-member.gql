@@ -1,0 +1,6 @@
+mutation refreshMemberInvitation($workspaceId: String!, $userId: String!) {
+  refreshMemberInvitation(workspaceId: $workspaceId, userId: $userId) {
+    email
+    inviteId
+  }
+}

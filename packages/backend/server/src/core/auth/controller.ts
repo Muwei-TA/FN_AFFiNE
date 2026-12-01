@@ -6,6 +6,7 @@ import {
   Delete,
   Get,
   Header,
+  HttpCode,
   HttpStatus,
   Param,
   Post,
@@ -35,6 +36,7 @@ import {
   AuthPreflightBodySchema,
   AuthSessionExchangeBodySchema,
   AuthSessionRefreshBodySchema,
+  ChangePasswordBodySchema,
   isNativeClientRequest,
   MagicLinkBodySchema,
   OpenAppSignInBodySchema,
@@ -75,7 +77,7 @@ export class AuthController {
     private readonly sessionExchange: SessionExchangeService,
     private readonly authSessions: AuthSessionService
   ) {
-    if (env.dev) {
+    if (env.dev && !env.selfhosted) {
       // set DNS servers in dev mode
       // NOTE: some network debugging software uses DNS hijacking
       // to better debug traffic, but their DNS servers may not
@@ -183,6 +185,33 @@ export class AuthController {
       this.auth.requestSource(req)
     );
     res.status(HttpStatus.OK).send(payload);
+  }
+
+  @Post('/change-password')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  async changePassword(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @CurrentUser() user: CurrentUser,
+    @Session() session: Session | AuthSessionPrincipal | undefined,
+    @Body() body?: unknown
+  ) {
+    if (req.authType !== 'session') throw new ActionForbidden();
+    this.assertSessionMutationAuthorized(req, session);
+    const input = ChangePasswordBodySchema.parse(body);
+    await this.auth.canSignIn(user.email, req);
+    const result = await this.auth.changePasswordWithCurrent(
+      user,
+      input.currentPassword,
+      input.newPassword,
+      {
+        type: 'cookie',
+        clientVersion: getClientVersionFromRequest(req) ?? undefined,
+      }
+    );
+    this.sessionIssuer.apply(res, result);
+    return { ok: true };
   }
 
   @Post('/sign-out')
