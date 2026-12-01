@@ -28,9 +28,9 @@ import {
   ServerService,
 } from '../../../../modules/cloud';
 import type { SettingState } from '../types';
+import { McpCredentialPanel } from '../workspace-setting/integration/mcp-server/setting-panel';
 import { AIUsagePanel } from './ai-usage-panel';
 import { DeleteAccount } from './delete-account';
-import { McpCredentialPanel } from '../workspace-setting/integration/mcp-server/setting-panel';
 import { IntegrationsPanel } from './integrations-panel';
 import { StorageProgress } from './storage-progress';
 import * as styles from './style.css';

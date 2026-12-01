@@ -224,7 +224,9 @@ e2e.serial(
       (await nas.GET(`/api/auth/invite/${linkId}`).expect(200)).body,
       { valid: false }
     );
-    const existingInviteId = inviteMembers.at(-1)?.inviteId!;
+    const existingInviteId = inviteMembers.at(-1)?.inviteId;
+    if (!existingInviteId)
+      throw new Error('Expected an invitation for the existing user');
     t.like(
       (await nas.GET(`/api/auth/invite/${existingInviteId}`).expect(200)).body,
       {

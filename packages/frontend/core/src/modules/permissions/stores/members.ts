@@ -4,8 +4,8 @@ import {
   grantWorkspaceTeamMemberMutation,
   inviteByEmailsMutation,
   type Permission,
-  revokeInviteLinkMutation,
   refreshMemberInvitationMutation,
+  revokeInviteLinkMutation,
   revokeMemberPermissionMutation,
   type WorkspaceInviteLinkExpireTime,
 } from '@affine/graphql';

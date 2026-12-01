@@ -39,7 +39,7 @@ export function CurrentPasswordForm({
   };
 
   return (
-    <form onSubmit={submit}>
+    <form onSubmit={event => void submit(event)}>
       <AuthInput
         aria-label={t['com.affine.nas.password.current']()}
         label={t['com.affine.nas.password.current']()}

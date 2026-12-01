@@ -121,7 +121,7 @@ export function InviteAuthForm({ inviteId }: { inviteId: string }) {
             <p>{t['com.affine.nas.password.ask-admin']()}</p>
           )}
           {invite?.valid && !existingPasswordless && (
-            <form onSubmit={submit}>
+            <form onSubmit={event => void submit(event)}>
               <AuthInput
                 aria-label={t['com.affine.settings.email']()}
                 label={t['com.affine.settings.email']()}

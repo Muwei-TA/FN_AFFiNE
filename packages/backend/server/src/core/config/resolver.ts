@@ -17,8 +17,8 @@ import { Feature } from '../../models';
 import { ServerConfigHandle } from '../../native';
 import { CurrentUser, Public } from '../auth';
 import { Admin } from '../common';
-import { MailSender } from '../mail/sender';
 import { AvailableUserFeatureConfig } from '../features';
+import { MailSender } from '../mail/sender';
 import { ServerService } from './service';
 import { ServerConfigType, ServerFeature } from './types';
 
