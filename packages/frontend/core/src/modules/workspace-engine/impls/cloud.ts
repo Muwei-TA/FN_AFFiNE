@@ -237,6 +237,7 @@ class CloudWorkspaceFlavourProvider implements WorkspaceFlavourProvider {
     try {
       // apply initial state
       await initial(docCollection, blobStorage, docStorage);
+      docList.add(docCollection.doc);
 
       // save workspace to local storage, should be vary fast
       for (const subdocs of docList) {
