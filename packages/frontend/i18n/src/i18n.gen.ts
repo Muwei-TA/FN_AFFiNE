@@ -9529,11 +9529,20 @@ export function useAFFiNEI18N(): {
       */
     ["com.affine.integration.mcp-server.name"](): string;
     /**
-      * `Enable other MCP Client to search and read the doc of AFFiNE.`
+      * `Personal MCP connection`
       */
     ["com.affine.integration.mcp-server.personal.title"](): string;
+    /**
+      * `Connect once to your workspaces. Each tool uses your current permissions.`
+      */
     ["com.affine.integration.mcp-server.personal.description"](): string;
+    /**
+      * `Unlimited`
+      */
     ["com.affine.workspace.members.unlimited"](): string;
+    /**
+      * `Enable other MCP Client to search and read the doc of AFFiNE.`
+      */
     ["com.affine.integration.mcp-server.desc"](): string;
     /**
       * `The MCP token is shown only once. Delete and recreate it to copy the JSON configuration.`
@@ -9959,6 +9968,18 @@ export function useAFFiNEI18N(): {
       * `The server did not respond in time. AFFiNE will keep trying to reconnect.`
       */
     ["com.affine.realtime.connection-error.timeout"](): string;
+    /**
+      * `Migrate to this NAS`
+      */
+    ["com.affine.nas.migrate"](): string;
+    /**
+      * `Move this browser workspace to the NAS so you can use it on other devices and invite members.`
+      */
+    ["com.affine.nas.migrate.description"](): string;
+    /**
+      * `Could not migrate workspace`
+      */
+    ["com.affine.nas.migrate.failed"](): string;
     /**
       * `An internal error occurred.`
       */

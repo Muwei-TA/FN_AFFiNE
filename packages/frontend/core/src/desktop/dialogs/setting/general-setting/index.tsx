@@ -108,7 +108,7 @@ export const useGeneralSettingList = (): GeneralSettingList => {
       });
     }
 
-    if (hasPaymentFeature) {
+    if (hasPaymentFeature && !environment.isSelfHosted) {
       settings.splice(4, 0, {
         key: 'plans',
         title: t['com.affine.payment.title'](),

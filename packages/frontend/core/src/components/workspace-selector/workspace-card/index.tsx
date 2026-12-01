@@ -479,7 +479,9 @@ export const WorkspaceCard = forwardRef<
                 className={styles.enableCloudButton}
                 onClick={onEnableCloud}
               >
-                Enable Cloud
+                {environment.isSelfHosted
+                  ? t['com.affine.nas.migrate']()
+                  : t['Enable']()}
               </Button>
             ) : null}
 

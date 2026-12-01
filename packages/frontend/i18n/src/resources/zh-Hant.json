@@ -2623,5 +2623,8 @@
   "error.COMMENT_ATTACHMENT_QUOTA_EXCEEDED": "您已超出評論附件的大小限制。",
   "error.COPILOT_CONTEXT_FILE_NOT_SUPPORTED": "文件 {{fileName}} 不支援用作上下文：{{message}}",
   "error.COPILOT_FAILED_TO_MATCH_GLOBAL_CONTEXT": "未能在工作區 {{workspaceId}} 中使用 \"%7B%7Bcontent%7D%7D\" 匹配上下文：{{message}}",
-  "error.COPILOT_FAILED_TO_ADD_WORKSPACE_FILE_EMBEDDING": "無法添加工作區文件嵌入： {{message}}"
+  "error.COPILOT_FAILED_TO_ADD_WORKSPACE_FILE_EMBEDDING": "無法添加工作區文件嵌入： {{message}}",
+  "com.affine.nas.migrate": "遷移到目前的 NAS",
+  "com.affine.nas.migrate.description": "將此瀏覽器工作區移轉到目前的 NAS，即可在其他裝置存取並邀請成員。",
+  "com.affine.nas.migrate.failed": "無法遷移工作區"
 }

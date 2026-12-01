@@ -246,16 +246,22 @@ export const RootAppSidebar = memo((): ReactElement => {
           </MenuItem>
           <InviteMembersButton />
           <TemplateDocEntrance />
-          <ExternalMenuLinkItem
-            href="https://affine.pro/blog/tag/release-note"
-            icon={<JournalIcon />}
-            label={t['com.affine.app-sidebar.learn-more']()}
-          />
+          {!environment.isSelfHosted && (
+            <ExternalMenuLinkItem
+              href="https://affine.pro/blog/tag/release-note"
+              icon={<JournalIcon />}
+              label={t['com.affine.app-sidebar.learn-more']()}
+            />
+          )}
         </CollapsibleSection>
       </SidebarScrollableContainer>
       <SidebarContainer className={bottomContainer}>
         <SidebarAudioPlayer />
-        {BUILD_CONFIG.isElectron ? <UpdaterButton /> : <AppDownloadButton />}
+        {BUILD_CONFIG.isElectron ? (
+          <UpdaterButton />
+        ) : (
+          !environment.isSelfHosted && <AppDownloadButton />
+        )}
       </SidebarContainer>
     </AppSidebar>
   );

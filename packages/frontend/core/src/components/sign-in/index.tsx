@@ -37,11 +37,14 @@ export const SignInPanel = ({
   redirectUrl?: string;
 }) => {
   const [state, setState] = useState<SignInState>({
-    step: initStep
-      ? initStep
-      : initialServerBaseUrl
-        ? 'addSelfhosted'
-        : 'signIn',
+    step:
+      environment.isSelfHosted && !BUILD_CONFIG.isNative
+        ? 'signIn'
+        : initStep
+          ? initStep
+          : initialServerBaseUrl
+            ? 'addSelfhosted'
+            : 'signIn',
     initialServerBaseUrl: initialServerBaseUrl,
     redirectUrl,
   });

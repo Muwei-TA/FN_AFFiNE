@@ -20,7 +20,11 @@ export class ServersService extends Service {
   servers$ = LiveData.from<Server[]>(
     this.serverListStore.watchServerList().pipe(
       switchMap(metadatas => {
-        const refs = metadatas.map(metadata => {
+        const available =
+          environment.isSelfHosted && !BUILD_CONFIG.isNative
+            ? metadatas.filter(metadata => metadata.id === 'affine-cloud')
+            : metadatas;
+        const refs = available.map(metadata => {
           const exists = this.serverPool.get(metadata.id);
           if (exists) {
             return exists;

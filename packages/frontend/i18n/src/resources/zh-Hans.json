@@ -2648,5 +2648,8 @@
   "error.COMMENT_NOT_FOUND": "未找到评论。",
   "error.REPLY_NOT_FOUND": "未找到回复。",
   "error.COMMENT_ATTACHMENT_NOT_FOUND": "未找到评论附件。",
-  "error.COMMENT_ATTACHMENT_QUOTA_EXCEEDED": "您已超出评论附件的大小限制。"
+  "error.COMMENT_ATTACHMENT_QUOTA_EXCEEDED": "您已超出评论附件的大小限制。",
+  "com.affine.nas.migrate": "迁移到当前 NAS",
+  "com.affine.nas.migrate.description": "将此浏览器工作区迁移到当前 NAS，即可在其他设备访问并邀请成员。",
+  "com.affine.nas.migrate.failed": "无法迁移工作区"
 }

@@ -108,16 +108,20 @@ export function copyAsImage(std: BlockStdScope) {
   if (!apis) {
     notify.error({
       title: I18n.t('com.affine.copy.asImage.notAvailable.title'),
-      message: I18n.t('com.affine.copy.asImage.notAvailable.message'),
-      actions: [
-        {
-          key: 'download',
-          label: I18n.t('com.affine.copy.asImage.notAvailable.action'),
-          onClick: () => {
-            window.open('https://affine.pro/download');
-          },
-        },
-      ],
+      message: environment.isSelfHosted
+        ? undefined
+        : I18n.t('com.affine.copy.asImage.notAvailable.message'),
+      actions: environment.isSelfHosted
+        ? undefined
+        : [
+            {
+              key: 'download',
+              label: I18n.t('com.affine.copy.asImage.notAvailable.action'),
+              onClick: () => {
+                window.open('https://affine.pro/download');
+              },
+            },
+          ],
     });
     return;
   }

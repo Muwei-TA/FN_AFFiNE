@@ -68,7 +68,7 @@ export const UserInfo = ({
           <div className="name" title={account.label}>
             {account.label}
           </div>
-          <UserPlanButton onClick={onClick} />
+          {!environment.isSelfHosted && <UserPlanButton onClick={onClick} />}
         </div>
 
         <div className="email" title={account.email}>

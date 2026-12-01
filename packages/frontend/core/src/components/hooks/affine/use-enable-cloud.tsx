@@ -51,7 +51,9 @@ export const useEnableCloud = () => {
       } catch (e) {
         console.error(e);
         notify.error({
-          title: t['com.affine.workspace.enable-cloud.failed'](),
+          title: environment.isSelfHosted
+            ? t['com.affine.nas.migrate.failed']()
+            : t['com.affine.workspace.enable-cloud.failed'](),
         });
       }
     },
@@ -89,7 +91,7 @@ export const useEnableCloud = () => {
         onSuccess?.();
       };
 
-      if (serverList.length > 1) {
+      if (!environment.isSelfHosted && serverList.length > 1) {
         globalDialogService.open('enable-cloud', {
           workspaceId: ws.id,
           serverId,
@@ -100,13 +102,21 @@ export const useEnableCloud = () => {
 
       openConfirmModal(
         {
-          title: t['Enable AFFiNE Cloud'](),
-          description: t['Enable AFFiNE Cloud Description'](),
+          title: environment.isSelfHosted
+            ? t['com.affine.nas.migrate']()
+            : t['Enable AFFiNE Cloud'](),
+          description: environment.isSelfHosted
+            ? t['com.affine.nas.migrate.description']()
+            : t['Enable AFFiNE Cloud Description'](),
           cancelText: t['com.affine.enableAffineCloudModal.button.cancel'](),
           confirmText:
             loginStatus === 'authenticated'
-              ? t['Enable']()
-              : t['Sign in and Enable'](),
+              ? environment.isSelfHosted
+                ? t['com.affine.nas.migrate']()
+                : t['Enable']()
+              : environment.isSelfHosted
+                ? t['Sign in']()
+                : t['Sign in and Enable'](),
           confirmButtonOptions: {
             variant: 'primary',
             ['data-testid' as string]: 'confirm-enable-affine-cloud-button',

@@ -5,7 +5,7 @@ import {
   buildShowcaseWorkspace,
   createFirstAppData,
 } from '@affine/core/utils/first-app-data';
-import { ServerFeature } from '@affine/graphql';
+import { ServerDeploymentType, ServerFeature } from '@affine/graphql';
 import {
   useLiveData,
   useService,
@@ -28,6 +28,7 @@ import {
 import { WorkspaceNavigator } from '../../../components/workspace-selector';
 import { AuthService } from '../../../modules/cloud';
 import { AppContainer } from '../../components/app-container';
+import { nasHomeAction } from './nas-home';
 
 /**
  * index page
@@ -57,14 +58,18 @@ export const Component = ({
   const loggedIn = useLiveData(
     authService.session.status$.map(s => s === 'authenticated')
   );
+  const server = defaultServerService.server;
+  const config = useLiveData(server.config$);
+  const layoutIsLoading = useLiveData(server.isConfigRevalidating$);
+  const sessionIsLoading = useLiveData(authService.session.isRevalidating$);
   const enableLocalWorkspace =
-    useLiveData(
-      defaultServerService.server.config$.selector(
-        c =>
-          c.features.includes(ServerFeature.LocalWorkspace) ||
-          BUILD_CONFIG.isNative
-      )
-    ) ?? true;
+    config?.features.includes(ServerFeature.LocalWorkspace) ||
+    BUILD_CONFIG.isNative;
+  const isNas =
+    !BUILD_CONFIG.isNative &&
+    (environment.isSelfHosted ||
+      config?.type === ServerDeploymentType.Selfhosted);
+  const nasOnly = isNas && !enableLocalWorkspace;
 
   const workspacesService = useService(WorkspacesService);
   const list = useLiveData(workspacesService.list.workspaces$);
@@ -78,8 +83,11 @@ export const Component = ({
   const createCloudWorkspace = useCallback(() => {
     if (createOnceRef.current) return;
     createOnceRef.current = true;
-    // TODO: support selfhosted
-    buildShowcaseWorkspace(workspacesService, 'affine-cloud', 'AFFiNE Cloud')
+    buildShowcaseWorkspace(
+      workspacesService,
+      'affine-cloud',
+      config?.serverName ?? 'AFFiNE Cloud'
+    )
       .then(({ meta, defaultDocId }) => {
         if (defaultDocId) {
           jumpToPage(meta.id, defaultDocId);
@@ -88,10 +96,37 @@ export const Component = ({
         }
       })
       .catch(err => console.error('Failed to create cloud workspace', err));
-  }, [defaultIndexRoute, jumpToPage, openPage, workspacesService]);
+  }, [
+    config?.serverName,
+    defaultIndexRoute,
+    jumpToPage,
+    openPage,
+    workspacesService,
+  ]);
 
   useLayoutEffect(() => {
     if (!navigating) {
+      return;
+    }
+
+    if (isNas && (layoutIsLoading || config?.initialized === undefined)) return;
+    if (isNas && config?.initialized === false) {
+      window.location.replace(`${environment.subPath || ''}/admin/setup`);
+      return;
+    }
+    if (nasOnly) {
+      if (sessionIsLoading || listIsLoading) return;
+      const action = nasHomeAction(
+        config?.initialized,
+        loggedIn,
+        list,
+        localStorage.getItem('last_workspace_id')
+      );
+      if (action.type === 'sign-in') {
+        jumpToSignIn();
+      } else if (action.type === 'open') {
+        openPage(action.id, defaultIndexRoute, RouteLogic.REPLACE);
+      }
       return;
     }
 
@@ -135,6 +170,11 @@ export const Component = ({
       openPage(openWorkspace.id, defaultIndexRoute, RouteLogic.REPLACE);
     }
   }, [
+    config?.initialized,
+    isNas,
+    layoutIsLoading,
+    sessionIsLoading,
+    nasOnly,
     enableLocalWorkspace,
     createCloudWorkspace,
     list,
@@ -193,7 +233,67 @@ export const Component = ({
     createAttempt,
   ]);
 
+  const creatingNas = useRef(false);
+  useEffect(() => {
+    if (
+      !nasOnly ||
+      layoutIsLoading ||
+      sessionIsLoading ||
+      listIsLoading ||
+      creatingNas.current ||
+      createError ||
+      nasHomeAction(config?.initialized, loggedIn, list, null).type !== 'create'
+    ) {
+      return;
+    }
+
+    const create = async () => {
+      await workspacesService.list.waitForRevalidation();
+      const existing = workspacesService.list.workspaces$.value.find(
+        workspace => workspace.flavour === 'affine-cloud'
+      );
+      if (existing) return existing;
+      return workspacesService.create('affine-cloud', async collection => {
+        collection.meta.initialize();
+        collection.doc.getMap('meta').set('name', config.serverName);
+      });
+    };
+
+    creatingNas.current = true;
+    setCreating(true);
+    const creation = navigator.locks
+      ? navigator.locks.request('affine:create-first-workspace', create)
+      : create();
+    creation
+      .then(workspace =>
+        openPage(workspace.id, defaultIndexRoute, RouteLogic.REPLACE)
+      )
+      .catch(error => {
+        console.error('Failed to create the first server workspace', error);
+        setCreateError(true);
+        setNavigating(false);
+      })
+      .finally(() => {
+        creatingNas.current = false;
+        setCreating(false);
+      });
+  }, [
+    config,
+    createError,
+    defaultIndexRoute,
+    layoutIsLoading,
+    list,
+    listIsLoading,
+    loggedIn,
+    nasOnly,
+    openPage,
+    sessionIsLoading,
+    workspacesService,
+  ]);
+
   const retryCreate = useCallback(() => {
+    setCreateError(false);
+    setNavigating(true);
     setCreateAttempt(attempt => attempt + 1);
   }, []);
 

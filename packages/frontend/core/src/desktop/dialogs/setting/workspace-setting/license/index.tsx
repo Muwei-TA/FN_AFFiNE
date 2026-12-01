@@ -50,9 +50,11 @@ export const WorkspaceSettingLicense = ({
         title={t['com.affine.settings.workspace.license']()}
         subtitle={t['com.affine.settings.workspace.license.description']()}
       />
-      <SelfHostTeamPlan />
+      {!environment.isSelfHosted && <SelfHostTeamPlan />}
       {workspace.flavour === 'local' ? (
         <EnableCloudPanel onCloseSetting={onCloseSetting} />
+      ) : environment.isSelfHosted ? (
+        <ReplaceLicenseModal />
       ) : (
         <>
           <SelfHostTeamCard />

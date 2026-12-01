@@ -105,74 +105,80 @@ export const AboutAffine = () => {
             </SettingRow>
           </>
         ) : null}
-        <SettingRow
-          name={t['com.affine.telemetry.enable']()}
-          desc={t['com.affine.telemetry.enable.desc']()}
-        >
-          <Switch
-            checked={appSettings.enableTelemetry !== false}
-            onChange={onSwitchTelemetry}
-          />
-        </SettingRow>
+        {!environment.isSelfHosted && (
+          <SettingRow
+            name={t['com.affine.telemetry.enable']()}
+            desc={t['com.affine.telemetry.enable.desc']()}
+          >
+            <Switch
+              checked={appSettings.enableTelemetry !== false}
+              onChange={onSwitchTelemetry}
+            />
+          </SettingRow>
+        )}
       </SettingWrapper>
-      <SettingWrapper title={t['com.affine.aboutAFFiNE.contact.title']()}>
-        <a
-          className={styles.link}
-          rel="noreferrer"
-          href="https://affine.pro"
-          target="_blank"
-        >
-          {t['com.affine.aboutAFFiNE.contact.website']()}
-          <OpenInNewIcon className="icon" />
-        </a>
-        <a
-          className={styles.link}
-          rel="noreferrer"
-          href="https://affine.pro/redirect/discord"
-          target="_blank"
-        >
-          {t['com.affine.aboutAFFiNE.contact.community']()}
-          <OpenInNewIcon className="icon" />
-        </a>
-      </SettingWrapper>
-      <SettingWrapper title={t['com.affine.aboutAFFiNE.community.title']()}>
-        <div className={styles.communityWrapper}>
-          {relatedLinks.map(({ icon, title, link }) => {
-            return (
-              <div
-                className={styles.communityItem}
-                onClick={() => {
-                  urlService.openPopupWindow(link);
-                }}
-                key={title}
-              >
-                {icon}
-                <p>{title}</p>
-              </div>
-            );
-          })}
-        </div>
-      </SettingWrapper>
-      <SettingWrapper title={t['com.affine.aboutAFFiNE.legal.title']()}>
-        <a
-          className={styles.link}
-          rel="noreferrer"
-          href="https://affine.pro/privacy"
-          target="_blank"
-        >
-          {t['com.affine.aboutAFFiNE.legal.privacy']()}
-          <OpenInNewIcon className="icon" />
-        </a>
-        <a
-          className={styles.link}
-          rel="noreferrer"
-          href="https://affine.pro/terms"
-          target="_blank"
-        >
-          {t['com.affine.aboutAFFiNE.legal.tos']()}
-          <OpenInNewIcon className="icon" />
-        </a>
-      </SettingWrapper>
+      {!environment.isSelfHosted && (
+        <>
+          <SettingWrapper title={t['com.affine.aboutAFFiNE.contact.title']()}>
+            <a
+              className={styles.link}
+              rel="noreferrer"
+              href="https://affine.pro"
+              target="_blank"
+            >
+              {t['com.affine.aboutAFFiNE.contact.website']()}
+              <OpenInNewIcon className="icon" />
+            </a>
+            <a
+              className={styles.link}
+              rel="noreferrer"
+              href="https://affine.pro/redirect/discord"
+              target="_blank"
+            >
+              {t['com.affine.aboutAFFiNE.contact.community']()}
+              <OpenInNewIcon className="icon" />
+            </a>
+          </SettingWrapper>
+          <SettingWrapper title={t['com.affine.aboutAFFiNE.community.title']()}>
+            <div className={styles.communityWrapper}>
+              {relatedLinks.map(({ icon, title, link }) => {
+                return (
+                  <div
+                    className={styles.communityItem}
+                    onClick={() => {
+                      urlService.openPopupWindow(link);
+                    }}
+                    key={title}
+                  >
+                    {icon}
+                    <p>{title}</p>
+                  </div>
+                );
+              })}
+            </div>
+          </SettingWrapper>
+          <SettingWrapper title={t['com.affine.aboutAFFiNE.legal.title']()}>
+            <a
+              className={styles.link}
+              rel="noreferrer"
+              href="https://affine.pro/privacy"
+              target="_blank"
+            >
+              {t['com.affine.aboutAFFiNE.legal.privacy']()}
+              <OpenInNewIcon className="icon" />
+            </a>
+            <a
+              className={styles.link}
+              rel="noreferrer"
+              href="https://affine.pro/terms"
+              target="_blank"
+            >
+              {t['com.affine.aboutAFFiNE.legal.tos']()}
+              <OpenInNewIcon className="icon" />
+            </a>
+          </SettingWrapper>
+        </>
+      )}
     </>
   );
 };

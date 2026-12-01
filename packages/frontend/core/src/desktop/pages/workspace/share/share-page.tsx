@@ -425,7 +425,11 @@ const SharePageFooter = () => {
   const authService = useService(AuthService);
   const loginStatus = useLiveData(authService.session.status$);
 
-  if (isPresent || loginStatus === 'authenticated') {
+  if (
+    environment.isSelfHosted ||
+    isPresent ||
+    loginStatus === 'authenticated'
+  ) {
     return null;
   }
   return (

@@ -44,7 +44,11 @@ export const EnableCloudPanel = ({
       name={t['Workspace saved locally']({
         name: name ?? UNTITLED_WORKSPACE_NAME,
       })}
-      desc={t['Enable cloud hint']()}
+      desc={
+        environment.isSelfHosted
+          ? t['com.affine.nas.migrate.description']()
+          : t['Enable cloud hint']()
+      }
       spreadCol={false}
       style={{
         padding: '10px',
@@ -58,7 +62,9 @@ export const EnableCloudPanel = ({
         onClick={confirmEnableCloudAndClose}
         style={{ marginTop: '12px' }}
       >
-        {t['Enable AFFiNE Cloud']()}
+        {environment.isSelfHosted
+          ? t['com.affine.nas.migrate']()
+          : t['Enable AFFiNE Cloud']()}
       </Button>
     </SettingRow>
   );

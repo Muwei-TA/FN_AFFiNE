@@ -2,6 +2,7 @@ import { Button, ConfirmModal, notify, RowInput } from '@affine/component';
 import { useAsyncCallback } from '@affine/core/components/hooks/affine-async-hooks';
 import {
   AuthService,
+  DefaultServerService,
   type Server,
   ServersService,
 } from '@affine/core/modules/cloud';
@@ -12,6 +13,7 @@ import {
 } from '@affine/core/modules/dialogs';
 import { WorkspacesService } from '@affine/core/modules/workspace';
 import { buildShowcaseWorkspace } from '@affine/core/utils/first-app-data';
+import { ServerDeploymentType, ServerFeature } from '@affine/graphql';
 import { useI18n } from '@affine/i18n';
 import track from '@affine/track';
 import { FrameworkScope, useLiveData, useService } from '@toeverything/infra';
@@ -47,9 +49,18 @@ export const CreateWorkspaceDialog = ({
     serverId ?? 'affine-cloud'
   );
 
+  const defaultServer = useService(DefaultServerService).server;
+  const config = useLiveData(defaultServer.config$);
+  const nasOnly =
+    !BUILD_CONFIG.isNative &&
+    (environment.isSelfHosted ||
+      config.type === ServerDeploymentType.Selfhosted) &&
+    !config.features.includes(ServerFeature.LocalWorkspace);
   const serversService = useService(ServersService);
   const server = useLiveData(
-    inputServerId ? serversService.server$(inputServerId) : null
+    inputServerId
+      ? serversService.server$(nasOnly ? defaultServer.id : inputServerId)
+      : null
   );
 
   const onOpenChange = useCallback(
@@ -101,16 +112,18 @@ export const CreateWorkspaceDialog = ({
         }
       />
 
-      <FormSection
-        label={t['com.affine.nameWorkspace.subtitle.workspace-type']()}
-        input={
-          <ServerSelector
-            className={styles.select}
-            selectedId={inputServerId}
-            onChange={setInputServerId}
-          />
-        }
-      />
+      {!nasOnly && (
+        <FormSection
+          label={t['com.affine.nameWorkspace.subtitle.workspace-type']()}
+          input={
+            <ServerSelector
+              className={styles.select}
+              selectedId={inputServerId}
+              onChange={setInputServerId}
+            />
+          }
+        />
+      )}
     </ConfirmModal>
   );
 };
@@ -133,7 +146,9 @@ const CustomConfirmButton = ({
   const workspacesService = useService(WorkspacesService);
 
   const openSignInModal = useCallback(() => {
-    globalDialogService.open('sign-in', { server: server?.baseUrl });
+    globalDialogService.open('sign-in', {
+      server: environment.isSelfHosted ? undefined : server?.baseUrl,
+    });
   }, [globalDialogService, server?.baseUrl]);
 
   const handleConfirm = useAsyncCallback(async () => {

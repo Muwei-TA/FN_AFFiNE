@@ -61,7 +61,7 @@ const WorkspaceServerInfo = ({
 }) => {
   const t = useI18n();
   const isCloud = server !== 'local';
-  const isAffineCloud = server === 'affine-cloud';
+  const isAffineCloud = server === 'affine-cloud' && !environment.isSelfHosted;
   const Icon = isAffineCloud
     ? CloudWorkspaceIcon
     : isCloud
@@ -166,7 +166,7 @@ const CloudWorkSpaceList = ({
 
   const handleSignIn = useAsyncCallback(async () => {
     globalDialogService.open('sign-in', {
-      server: server.baseUrl,
+      server: environment.isSelfHosted ? undefined : server.baseUrl,
     });
   }, [globalDialogService, server.baseUrl]);
 
@@ -332,7 +332,7 @@ export const AFFiNEWorkspaceList = ({
           )}
         </FrameworkScope>
       ))}
-      <AddServer />
+      {!environment.isSelfHosted && <AddServer />}
       <Divider size="thinner" />
     </>
   );

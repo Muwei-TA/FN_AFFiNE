@@ -171,15 +171,11 @@ const SettingModalInner = ({
     [subPageIslands, addSubPageIsland]
   );
 
-  useEffect(() => {
-    if (
-      isSelfhosted &&
-      (settingState.activeTab === 'plans' ||
-        settingState.activeTab === 'workspace:billing')
-    ) {
-      setSettingState({ activeTab: 'workspace:license' });
-    }
-  }, [isSelfhosted, settingState.activeTab]);
+  const activeTab =
+    isSelfhosted &&
+    ['plans', 'billing', 'workspace:billing'].includes(settingState.activeTab)
+      ? 'appearance'
+      : settingState.activeTab;
 
   useEffect(() => {
     if (settingState.scrollAnchor) {
@@ -200,7 +196,7 @@ const SettingModalInner = ({
       scope={currentServer.scope}
     >
       <SettingSidebar
-        activeTab={settingState.activeTab}
+        activeTab={activeTab}
         onTabChange={onTabChange}
       />
       <SubPageContext.Provider value={contextValue}>
@@ -215,44 +211,46 @@ const SettingModalInner = ({
             <div className={style.centerContainer}>
               <div ref={modalContentRef} className={style.content}>
                 <Suspense fallback={<WorkspaceDetailSkeleton />}>
-                  {settingState.activeTab === 'account' &&
+                  {activeTab === 'account' &&
                   loginStatus === 'authenticated' ? (
                     <AccountSetting onChangeSettingState={setSettingState} />
-                  ) : isWorkspaceSetting(settingState.activeTab) ? (
+                  ) : isWorkspaceSetting(activeTab) ? (
                     <WorkspaceSetting
-                      activeTab={settingState.activeTab}
+                      activeTab={activeTab}
                       scrollAnchor={settingState.scrollAnchor}
                       onCloseSetting={onCloseSetting}
                       onChangeSettingState={setSettingState}
                     />
-                  ) : !isWorkspaceSetting(settingState.activeTab) ? (
+                  ) : !isWorkspaceSetting(activeTab) ? (
                     <GeneralSetting
-                      activeTab={settingState.activeTab}
+                      activeTab={activeTab}
                       onChangeSettingState={setSettingState}
                     />
                   ) : null}
                 </Suspense>
               </div>
-              <div className={style.footer}>
-                <ContactWithUsIcon fontSize={16} />
-                <Trans
-                  i18nKey={'com.affine.settings.suggestion-2'}
-                  components={{
-                    1: (
-                      <span
-                        className={style.link}
-                        onClick={handleOpenStarAFFiNEModal}
-                      />
-                    ),
-                    2: (
-                      <span
-                        className={style.link}
-                        onClick={handleOpenIssueFeedbackModal}
-                      />
-                    ),
-                  }}
-                />
-              </div>
+              {!isSelfhosted && (
+                <div className={style.footer}>
+                  <ContactWithUsIcon fontSize={16} />
+                  <Trans
+                    i18nKey={'com.affine.settings.suggestion-2'}
+                    components={{
+                      1: (
+                        <span
+                          className={style.link}
+                          onClick={handleOpenStarAFFiNEModal}
+                        />
+                      ),
+                      2: (
+                        <span
+                          className={style.link}
+                          onClick={handleOpenIssueFeedbackModal}
+                        />
+                      ),
+                    }}
+                  />
+                </div>
+              )}
               <StarAFFiNEModal
                 open={openStarAFFiNEModal}
                 setOpen={setOpenStarAFFiNEModal}

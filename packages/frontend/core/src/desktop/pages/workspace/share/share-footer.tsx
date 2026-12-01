@@ -5,6 +5,7 @@ import * as styles from './share-footer.css';
 
 export const ShareFooter = () => {
   const t = useI18n();
+  if (environment.isSelfHosted) return null;
   return (
     <div className={styles.footerContainer}>
       <div className={styles.footer}>

@@ -47,7 +47,7 @@ const getConditions = (
     { condition: !isOwner, label: 'joinedWorkspace' },
     { condition: flavour === 'local', label: 'local' },
     {
-      condition: flavour === 'affine-cloud',
+      condition: flavour === 'affine-cloud' && !environment.isSelfHosted,
       label: 'syncCloud',
     },
     {
@@ -55,7 +55,9 @@ const getConditions = (
       label: 'teamWorkspace',
     },
     {
-      condition: flavour !== 'affine-cloud' && flavour !== 'local',
+      condition:
+        flavour !== 'local' &&
+        (flavour !== 'affine-cloud' || environment.isSelfHosted),
       label: 'selfHosted',
     },
   ];
