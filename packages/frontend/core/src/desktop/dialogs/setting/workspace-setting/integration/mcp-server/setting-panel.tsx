@@ -31,18 +31,34 @@ type RevealedCredential = {
 const formatDate = (value: string) => new Date(value).toLocaleString();
 
 export const McpServerSettingPanel = () => {
+  const workspace = useService(WorkspaceService).workspace;
+  const name = useLiveData(workspace.name$);
+  return <McpCredentialPanel workspaceId={workspace.id} workspaceName={name} />;
+};
+
+export const McpCredentialPanel = ({
+  workspaceId,
+  workspaceName,
+}: {
+  workspaceId: string | null;
+  workspaceName?: string;
+}) => {
   const t = useI18n();
-  const workspaceService = useService(WorkspaceService);
+  const personal = workspaceId === null;
   const serverService = useService(ServerService);
-  const credentialsService = useService(McpCredentialService);
-  const credentials = useLiveData(credentialsService.credentials$);
+  const credentialService = useService(McpCredentialService);
+  const credentialsService = useMemo(
+    () => credentialService.createPanel(),
+    [credentialService, workspaceId]
+  );
+  const credentials = useLiveData(credentialsService.credentials$)?.filter(
+    item => item.workspaceId === workspaceId
+  );
   const loading = useLiveData(credentialsService.loading$);
   const error = useLiveData(credentialsService.error$);
   const readWriteAvailable = useLiveData(
     credentialsService.readWriteAvailable$
   );
-  const workspaceId = workspaceService.workspace.id;
-  const workspaceName = useLiveData(workspaceService.workspace.name$);
   const { openConfirmModal } = useConfirmModal();
   const [modal, setModal] = useState<'create' | 'reveal' | null>(null);
   const [revealed, setRevealed] = useState<RevealedCredential | null>(null);
@@ -80,9 +96,11 @@ export const McpServerSettingPanel = () => {
     return JSON.stringify(
       {
         mcpServers: {
-          [`affine_workspace_${workspaceId}`]: {
+          [personal ? 'affine' : `affine_workspace_${workspaceId}`]: {
             type: 'streamable-http',
-            url: `${serverService.server.baseUrl}/api/workspaces/${workspaceId}/mcp`,
+            url:
+              serverService.server.baseUrl +
+              (personal ? '/api/mcp' : `/api/workspaces/${workspaceId}/mcp`),
             headers: { Authorization: `Bearer ${revealed.token}` },
           },
         },
@@ -90,7 +108,7 @@ export const McpServerSettingPanel = () => {
       null,
       2
     );
-  }, [revealed, serverService.server.baseUrl, workspaceId]);
+  }, [personal, revealed, serverService.server.baseUrl, workspaceId]);
 
   const create = useAsyncCallback(
     async (name: string, accessMode: McpAccessMode, expirationDays: number) => {
@@ -174,8 +192,16 @@ export const McpServerSettingPanel = () => {
     <div className={styles.stack}>
       <IntegrationSettingHeader
         icon={<img src={MCPIcon} />}
-        name={t['com.affine.integration.mcp-server.name']()}
-        desc={t['com.affine.integration.mcp-server.desc']()}
+        name={
+          personal
+            ? t['com.affine.integration.mcp-server.personal.title']()
+            : t['com.affine.integration.mcp-server.name']()
+        }
+        desc={
+          personal
+            ? t['com.affine.integration.mcp-server.personal.description']()
+            : t['com.affine.integration.mcp-server.desc']()
+        }
       />
 
       <section className={styles.panel}>
@@ -193,12 +219,12 @@ export const McpServerSettingPanel = () => {
           </Button>
         </div>
 
-        {loading && credentials === null ? (
+        {loading && credentials == null ? (
           <div className={styles.skeletons}>
             <Skeleton />
             <Skeleton />
           </div>
-        ) : error && credentials === null ? (
+        ) : error && credentials == null ? (
           <div className={styles.empty}>
             <ErrorMessage>
               {t['com.affine.integration.mcp-server.load-error']()}
@@ -285,37 +311,48 @@ export const McpServerSettingPanel = () => {
               {t['com.affine.integration.mcp-server.empty.title']()}
             </div>
             <div className={styles.description}>
-              {t['com.affine.integration.mcp-server.empty.description']()}
+              {personal
+                ? t['com.affine.integration.mcp-server.personal.description']()
+                : t['com.affine.integration.mcp-server.empty.description']()}
             </div>
           </div>
         )}
       </section>
 
-      <section className={styles.panel}>
-        <div className={styles.panelHeader}>
-          <div className={styles.title}>
-            {t['com.affine.integration.mcp-server.capabilities.title']()}
+      {!personal && (
+        <section className={styles.panel}>
+          <div className={styles.panelHeader}>
+            <div className={styles.title}>
+              {t['com.affine.integration.mcp-server.capabilities.title']()}
+            </div>
           </div>
-        </div>
-        <div className={styles.capabilities}>
-          {(['read', 'keyword-search', 'semantic-search'] as const).map(key => (
-            <div className={styles.capability} key={key}>
-              {t[`com.affine.integration.mcp-server.capabilities.${key}`]()}
-            </div>
-          ))}
-          {readWriteAvailable ? (
-            <div className={styles.capability}>
-              {t['com.affine.integration.mcp-server.capabilities.write']()}
-            </div>
-          ) : null}
-        </div>
-      </section>
+          <div className={styles.capabilities}>
+            {(['read', 'keyword-search', 'semantic-search'] as const).map(
+              key => (
+                <div className={styles.capability} key={key}>
+                  {t[`com.affine.integration.mcp-server.capabilities.${key}`]()}
+                </div>
+              )
+            )}
+            {readWriteAvailable ? (
+              <div className={styles.capability}>
+                {t['com.affine.integration.mcp-server.capabilities.write']()}
+              </div>
+            ) : null}
+          </div>
+        </section>
+      )}
 
       <McpCredentialModal
         mode={modal}
         revealed={revealed}
         config={config}
-        workspaceName={workspaceName}
+        personal={personal}
+        workspaceName={
+          personal
+            ? t['com.affine.integration.mcp-server.personal.title']()
+            : workspaceName
+        }
         readWriteAvailable={readWriteAvailable}
         onCreate={create}
         onClose={() => {

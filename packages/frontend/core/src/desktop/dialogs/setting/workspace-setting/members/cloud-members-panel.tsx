@@ -99,6 +99,7 @@ export const CloudWorkspaceMembersPanel = ({
   const error = useLiveData(workspaceQuotaService.quota.error$);
   const workspaceQuota = useLiveData(workspaceQuotaService.quota.quota$);
   const subscriptionService = useService(SubscriptionService);
+  const unlimitedMembers = workspaceQuota?.memberLimit === 0x7fffffff;
   const plan = useLiveData(
     subscriptionService.subscription.pro$.map(s => s?.plan)
   );
@@ -142,7 +143,7 @@ export const CloudWorkspaceMembersPanel = ({
     }
   }, [subscription, idempotencyKey, closeConfirmModal, t]);
   const openInviteModal = useCallback(() => {
-    if (isTeam && workspaceSubscription?.canceledAt) {
+    if (!unlimitedMembers && isTeam && workspaceSubscription?.canceledAt) {
       openConfirmModal({
         title: t['com.affine.payment.member.team.retry-payment.title'](),
         description:
@@ -172,6 +173,7 @@ export const CloudWorkspaceMembersPanel = ({
     }
     setOpenInvite(true);
   }, [
+    unlimitedMembers,
     isMutating,
     isOwner,
     isTeam,
@@ -204,6 +206,7 @@ export const CloudWorkspaceMembersPanel = ({
       const uniqueEmails = deduplicateEmails(emails);
       if (
         !isTeam &&
+        !unlimitedMembers &&
         workspaceQuota &&
         uniqueEmails.length >
           workspaceQuota.memberLimit - workspaceQuota.memberCount
@@ -235,7 +238,14 @@ export const CloudWorkspaceMembersPanel = ({
         setIsMutating(false);
       }
     },
-    [isTeam, membersService, t, workspaceQuota, workspaceQuotaService.quota]
+    [
+      isTeam,
+      unlimitedMembers,
+      membersService,
+      t,
+      workspaceQuota,
+      workspaceQuotaService.quota,
+    ]
   );
 
   const onImportCSV = useAsyncCallback(
@@ -261,7 +271,7 @@ export const CloudWorkspaceMembersPanel = ({
   const desc = useMemo(() => {
     if (!workspaceQuota) return null;
 
-    if (isTeam) {
+    if (isTeam || unlimitedMembers) {
       return <span>{t['com.affine.payment.member.team.description']()}</span>;
     }
     return (
@@ -286,14 +296,23 @@ export const CloudWorkspaceMembersPanel = ({
     isTeam,
     t,
     workspaceQuota,
+    unlimitedMembers,
   ]);
 
   const title = useMemo(() => {
+    if (unlimitedMembers)
+      return `${t['Members']()} (${workspaceQuota?.memberCount} / ${t['com.affine.workspace.members.unlimited']()})`;
     if (isTeam) {
       return `${t['Members']()} (${workspaceQuota?.memberCount})`;
     }
     return `${t['Members']()} (${workspaceQuota?.memberCount}/${workspaceQuota?.memberLimit})`;
-  }, [isTeam, t, workspaceQuota?.memberCount, workspaceQuota?.memberLimit]);
+  }, [
+    isTeam,
+    unlimitedMembers,
+    t,
+    workspaceQuota?.memberCount,
+    workspaceQuota?.memberLimit,
+  ]);
 
   if (workspaceQuota === null) {
     if (isLoading) {
@@ -309,7 +328,7 @@ export const CloudWorkspaceMembersPanel = ({
         {isOwnerOrAdmin ? (
           <>
             <Button onClick={openInviteModal}>{t['Invite Members']()}</Button>
-            {!isTeam ? (
+            {!isTeam && !unlimitedMembers ? (
               <MemberLimitModal
                 isFreePlan={!plan}
                 open={openMemberLimit}

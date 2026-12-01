@@ -930,7 +930,7 @@ export interface CreateMcpCredentialInput {
   accessMode?: McpAccessMode;
   expirationDays?: Scalars['Int']['input'];
   name: Scalars['String']['input'];
-  workspaceId: Scalars['String']['input'];
+  workspaceId?: InputMaybe<Scalars['String']['input']>;
 }
 
 export interface CreateUserInput {
@@ -1766,7 +1766,7 @@ export interface McpCredentialType {
   name: Scalars['String']['output'];
   revokedAt: Maybe<Scalars['DateTime']['output']>;
   status: McpCredentialStatus;
-  workspaceId: Scalars['String']['output'];
+  workspaceId: Maybe<Scalars['String']['output']>;
 }
 
 export interface MeetingActionItemType {
@@ -2306,7 +2306,7 @@ export interface MutationRevokeInviteLinkArgs {
 
 export interface MutationRevokeMcpCredentialArgs {
   id: Scalars['ID']['input'];
-  workspaceId: Scalars['String']['input'];
+  workspaceId?: InputMaybe<Scalars['String']['input']>;
 }
 
 export interface MutationRevokeMemberArgs {
@@ -2326,7 +2326,7 @@ export interface MutationRotateAuthSigningKeyArgs {
 export interface MutationRotateMcpCredentialArgs {
   expirationDays?: Scalars['Int']['input'];
   id: Scalars['ID']['input'];
-  workspaceId: Scalars['String']['input'];
+  workspaceId?: InputMaybe<Scalars['String']['input']>;
 }
 
 export interface MutationRotateWorkspaceByokCredentialArgs {
@@ -2783,7 +2783,7 @@ export interface QueryGetInviteInfoArgs {
 }
 
 export interface QueryMcpCredentialsArgs {
-  workspaceId: Scalars['String']['input'];
+  workspaceId?: InputMaybe<Scalars['String']['input']>;
 }
 
 export interface QueryPublicUserByIdArgs {
@@ -3096,6 +3096,7 @@ export enum ServerFeature {
   LocalWorkspace = 'LocalWorkspace',
   OAuth = 'OAuth',
   Payment = 'Payment',
+  PersonalMcp = 'PersonalMcp',
 }
 
 export interface SpaceAccessDeniedDataType {
@@ -7101,7 +7102,7 @@ export type CreateMcpCredentialMutation = {
       __typename?: 'McpCredentialType';
       id: string;
       name: string;
-      workspaceId: string;
+      workspaceId: string | null;
       accessMode: McpAccessMode;
       fingerprint: string;
       createdAt: string;
@@ -7115,7 +7116,7 @@ export type CreateMcpCredentialMutation = {
 };
 
 export type McpCredentialsQueryVariables = Exact<{
-  workspaceId: Scalars['String']['input'];
+  workspaceId?: InputMaybe<Scalars['String']['input']>;
 }>;
 
 export type McpCredentialsQuery = {
@@ -7125,7 +7126,7 @@ export type McpCredentialsQuery = {
     __typename?: 'McpCredentialType';
     id: string;
     name: string;
-    workspaceId: string;
+    workspaceId: string | null;
     accessMode: McpAccessMode;
     fingerprint: string;
     createdAt: string;
@@ -7139,7 +7140,7 @@ export type McpCredentialsQuery = {
 
 export type RevokeMcpCredentialMutationVariables = Exact<{
   id: Scalars['ID']['input'];
-  workspaceId: Scalars['String']['input'];
+  workspaceId?: InputMaybe<Scalars['String']['input']>;
 }>;
 
 export type RevokeMcpCredentialMutation = {
@@ -7149,7 +7150,7 @@ export type RevokeMcpCredentialMutation = {
 
 export type RotateMcpCredentialMutationVariables = Exact<{
   id: Scalars['ID']['input'];
-  workspaceId: Scalars['String']['input'];
+  workspaceId?: InputMaybe<Scalars['String']['input']>;
   expirationDays: Scalars['Int']['input'];
 }>;
 
@@ -7162,7 +7163,7 @@ export type RotateMcpCredentialMutation = {
       __typename?: 'McpCredentialType';
       id: string;
       name: string;
-      workspaceId: string;
+      workspaceId: string | null;
       accessMode: McpAccessMode;
       fingerprint: string;
       createdAt: string;

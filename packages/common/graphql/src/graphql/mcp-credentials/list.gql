@@ -1,4 +1,4 @@
-query mcpCredentials($workspaceId: String!) {
+query mcpCredentials($workspaceId: String) {
   mcpCredentialReadWriteAvailable
   mcpCredentials(workspaceId: $workspaceId) {
     id

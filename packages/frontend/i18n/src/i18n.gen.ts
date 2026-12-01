@@ -9531,6 +9531,9 @@ export function useAFFiNEI18N(): {
     /**
       * `Enable other MCP Client to search and read the doc of AFFiNE.`
       */
+    ["com.affine.integration.mcp-server.personal.title"](): string;
+    ["com.affine.integration.mcp-server.personal.description"](): string;
+    ["com.affine.workspace.members.unlimited"](): string;
     ["com.affine.integration.mcp-server.desc"](): string;
     /**
       * `The MCP token is shown only once. Delete and recreate it to copy the JSON configuration.`

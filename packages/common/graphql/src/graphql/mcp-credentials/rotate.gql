@@ -1,6 +1,6 @@
 mutation rotateMcpCredential(
   $id: ID!
-  $workspaceId: String!
+  $workspaceId: String
   $expirationDays: Int!
 ) {
   rotateMcpCredential(

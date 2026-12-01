@@ -21,25 +21,25 @@ declare global {
     'mcp.credential.created': {
       credentialId: string;
       userId: string;
-      workspaceId: string;
+      workspaceId: string | null;
     };
     'mcp.credential.rotated': {
       credentialId: string;
       replacedById: string;
       userId: string;
-      workspaceId: string;
+      workspaceId: string | null;
     };
     'mcp.credential.revoked': {
       credentialId: string;
       userId: string;
-      workspaceId: string;
+      workspaceId: string | null;
     };
   }
 }
 
 type IssueMcpCredential = {
   userId: string;
-  workspaceId: string;
+  workspaceId: string | null;
   name: string;
   accessMode: McpAccessMode;
   expirationDays: number;
@@ -53,7 +53,7 @@ export class McpCredentialService {
     private readonly event: EventBus
   ) {}
 
-  async list(userId: string, workspaceId: string) {
+  async list(userId: string, workspaceId: string | null) {
     const credentials = await this.models.mcpCredential.list(
       userId,
       workspaceId
@@ -90,7 +90,7 @@ export class McpCredentialService {
   async rotate(
     id: string,
     userId: string,
-    workspaceId: string,
+    workspaceId: string | null,
     expirationDays: number
   ) {
     const current = await this.models.mcpCredential.get(id);
@@ -137,7 +137,7 @@ export class McpCredentialService {
     return issued;
   }
 
-  async revoke(id: string, userId: string, workspaceId: string) {
+  async revoke(id: string, userId: string, workspaceId: string | null) {
     const credential = await this.models.mcpCredential.get(id);
     if (
       !credential ||
@@ -161,7 +161,7 @@ export class McpCredentialService {
     return result.count > 0;
   }
 
-  async authenticate(token: string, workspaceId: string) {
+  async authenticate(token: string, workspaceId: string | null) {
     const parsed = this.parse(token);
     if (!parsed) throw new UnauthorizedException();
 

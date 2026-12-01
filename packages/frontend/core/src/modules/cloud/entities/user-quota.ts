@@ -63,7 +63,8 @@ function userQuotaFromState(state: UserQuotaStateSnapshot): QuotaType {
       blobLimit: formatSize(state.blobLimit),
       storageQuota: formatSize(state.storageQuota),
       historyPeriod: formatHistoryPeriod(state.historyPeriodSeconds),
-      memberLimit: memberLimit.toString(),
+      memberLimit:
+        memberLimit === 0x7fffffff ? 'Unlimited' : memberLimit.toString(),
     },
   };
 }

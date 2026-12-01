@@ -184,7 +184,7 @@ pub(super) async fn user_state(cache: &QuotaReadCache, user_id: &str) -> Runtime
   let used_storage_quota = user_storage(cache, user_id, &entitlement.grant).await?;
   Ok(RuntimeUserQuotaState {
     plan: entitlement.grant.plan.as_str().to_string(),
-    seat_limit: entitlement.grant.limits.seat_limit,
+    seat_limit: entitlement.grant.reported_member_limit(),
     blob_limit: entitlement.grant.limits.blob_limit,
     storage_quota: entitlement.grant.limits.storage_quota,
     used_storage_quota,
@@ -230,7 +230,7 @@ pub(super) async fn workspace_state(
     plan: entitlement.grant.plan.as_str().to_string(),
     owner_user_id,
     uses_owner_quota,
-    seat_limit: entitlement.grant.limits.seat_limit,
+    seat_limit: entitlement.grant.reported_member_limit(),
     member_count: seats.member_count,
     overcapacity_member_count: quota_state.overcapacity_member_count as i32,
     blob_limit: entitlement.grant.limits.blob_limit,

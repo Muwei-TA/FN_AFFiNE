@@ -15,7 +15,7 @@ import { McpAccessMode } from '@prisma/client';
 
 import { CurrentUser } from '../../../core/auth';
 import { PermissionAccess } from '../../../core/permission';
-import { CopilotEnabled } from '../feature';
+import { McpEnabled } from '../feature';
 import { McpCredentialService } from './credential';
 
 registerEnumType(McpAccessMode, { name: 'McpAccessMode' });
@@ -38,8 +38,8 @@ export class McpCredentialType {
   @Field()
   name!: string;
 
-  @Field()
-  workspaceId!: string;
+  @Field(() => String, { nullable: true })
+  workspaceId!: string | null;
 
   @Field(() => McpAccessMode)
   accessMode!: McpAccessMode;
@@ -77,8 +77,8 @@ class RevealedMcpCredentialType {
 
 @InputType()
 class CreateMcpCredentialInput {
-  @Field()
-  workspaceId!: string;
+  @Field(() => String, { nullable: true })
+  workspaceId!: string | null;
 
   @Field()
   name!: string;
@@ -90,7 +90,7 @@ class CreateMcpCredentialInput {
   expirationDays!: number;
 }
 
-@CopilotEnabled()
+@McpEnabled()
 @Resolver()
 export class McpCredentialResolver {
   constructor(
@@ -101,15 +101,21 @@ export class McpCredentialResolver {
   @Query(() => [McpCredentialType])
   async mcpCredentials(
     @CurrentUser() user: CurrentUser,
-    @Args('workspaceId') workspaceId: string
+    @Args('workspaceId', { type: () => String, nullable: true }) workspaceId:
+      | string
+      | null
   ) {
-    await this.ac.user(user.id).workspace(workspaceId).assert('Workspace.Read');
-    return await this.credentials.list(user.id, workspaceId);
+    if (workspaceId != null)
+      await this.ac
+        .user(user.id)
+        .workspace(workspaceId)
+        .assert('Workspace.Read');
+    return await this.credentials.list(user.id, workspaceId ?? null);
   }
 
   @Query(() => Boolean)
   mcpCredentialReadWriteAvailable() {
-    return env.dev || env.namespaces.canary;
+    return env.selfhosted || env.dev || env.namespaces.canary;
   }
 
   @Mutation(() => RevealedMcpCredentialType)
@@ -119,15 +125,20 @@ export class McpCredentialResolver {
   ) {
     if (
       input.accessMode === McpAccessMode.READ_WRITE &&
+      !env.selfhosted &&
       !env.dev &&
       !env.namespaces.canary
     ) {
       throw new BadRequestException('MCP write tools are not available');
     }
-    await this.ac
-      .user(user.id)
-      .workspace(input.workspaceId)
-      .assert('Workspace.Read');
+    if (input.workspaceId === undefined)
+      throw new BadRequestException('Specify the credential scope');
+    if (input.workspaceId !== null) {
+      await this.ac
+        .user(user.id)
+        .workspace(input.workspaceId)
+        .assert('Workspace.Read');
+    }
     return await this.credentials.create({ ...input, userId: user.id });
   }
 
@@ -135,15 +146,21 @@ export class McpCredentialResolver {
   async rotateMcpCredential(
     @CurrentUser() user: CurrentUser,
     @Args('id', { type: () => ID }) id: string,
-    @Args('workspaceId') workspaceId: string,
+    @Args('workspaceId', { type: () => String, nullable: true }) workspaceId:
+      | string
+      | null,
     @Args('expirationDays', { type: () => Int, defaultValue: 90 })
     expirationDays: number
   ) {
-    await this.ac.user(user.id).workspace(workspaceId).assert('Workspace.Read');
+    if (workspaceId != null)
+      await this.ac
+        .user(user.id)
+        .workspace(workspaceId)
+        .assert('Workspace.Read');
     return await this.credentials.rotate(
       id,
       user.id,
-      workspaceId,
+      workspaceId ?? null,
       expirationDays
     );
   }
@@ -152,9 +169,15 @@ export class McpCredentialResolver {
   async revokeMcpCredential(
     @CurrentUser() user: CurrentUser,
     @Args('id', { type: () => ID }) id: string,
-    @Args('workspaceId') workspaceId: string
+    @Args('workspaceId', { type: () => String, nullable: true }) workspaceId:
+      | string
+      | null
   ) {
-    await this.ac.user(user.id).workspace(workspaceId).assert('Workspace.Read');
-    return await this.credentials.revoke(id, user.id, workspaceId);
+    if (workspaceId != null)
+      await this.ac
+        .user(user.id)
+        .workspace(workspaceId)
+        .assert('Workspace.Read');
+    return await this.credentials.revoke(id, user.id, workspaceId ?? null);
   }
 }

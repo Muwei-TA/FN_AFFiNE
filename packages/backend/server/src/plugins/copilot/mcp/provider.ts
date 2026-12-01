@@ -17,7 +17,18 @@ type McpTextContent = {
 };
 
 export type WorkspaceMcpToolResult = {
-  content: McpTextContent[];
+  content: [
+    McpTextContent,
+    ...Array<
+      | McpTextContent
+      | { type: 'image'; data: string; mimeType: string }
+      | {
+          type: 'resource';
+          resource: { uri: string; mimeType: string; blob: string };
+        }
+    >,
+  ];
+  structuredContent?: Record<string, unknown>;
   isError?: boolean;
 };
 
@@ -209,7 +220,7 @@ export class WorkspaceMcpProvider {
 
     if (
       accessMode === McpAccessMode.READ_WRITE &&
-      (env.dev || env.namespaces.canary)
+      (env.selfhosted || env.dev || env.namespaces.canary)
     ) {
       const createDocument = defineTool({
         name: 'create_document',

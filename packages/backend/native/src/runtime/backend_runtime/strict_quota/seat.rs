@@ -468,7 +468,7 @@ impl BackendRuntime {
         return Ok(RuntimeSeatReservationDecision {
           allowed: false,
           reason: Some("seat_limit".to_string()),
-          limit: subject.grant.limits.seat_limit,
+          limit: subject.grant.reported_member_limit(),
           current: i32::try_from(current).unwrap_or(i32::MAX),
           reservations: Vec::new(),
         });
@@ -513,7 +513,7 @@ impl BackendRuntime {
     Ok(RuntimeSeatReservationDecision {
       allowed: true,
       reason: None,
-      limit: subject.grant.limits.seat_limit,
+      limit: subject.grant.reported_member_limit(),
       current: i32::try_from(current).unwrap_or(i32::MAX),
       reservations,
     })

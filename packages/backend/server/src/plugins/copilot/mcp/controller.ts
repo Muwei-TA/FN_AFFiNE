@@ -16,8 +16,9 @@ import type { Request, Response } from 'express';
 import { ActionForbidden, Throttle } from '../../../base';
 import { Public } from '../../../core/auth';
 import { extractTokenFromHeader } from '../../../core/auth/input';
-import { CopilotEnabled } from '../feature';
+import { McpEnabled } from '../feature';
 import { McpCredentialService } from './credential';
+import { PersonalMcpProvider } from './personal';
 import { WorkspaceMcpProvider, type WorkspaceMcpServer } from './provider';
 
 type JsonRpcId = string | number | null;
@@ -47,13 +48,14 @@ const SUPPORTED_PROTOCOL_VERSIONS = new Set([
   '2024-10-07',
 ]);
 
-@CopilotEnabled()
-@Controller('/api/workspaces/:workspaceId/mcp')
+@McpEnabled()
+@Controller(['/api/workspaces/:workspaceId/mcp', '/api/mcp'])
 export class WorkspaceMcpController {
   private readonly logger = new Logger(WorkspaceMcpController.name);
 
   constructor(
     private readonly provider: WorkspaceMcpProvider,
+    private readonly personal: PersonalMcpProvider,
     private readonly credentials: McpCredentialService
   ) {}
 
@@ -71,23 +73,26 @@ export class WorkspaceMcpController {
   async mcp(
     @Req() req: Request,
     @Res() res: Response,
-    @Param('workspaceId') workspaceId: string
+    @Param('workspaceId') workspaceId?: string
   ) {
     const abortController = new AbortController();
-    req.on('close', () => abortController.abort());
+    res.on('close', () => abortController.abort());
 
     try {
       const token =
         extractTokenFromHeader(req.get('authorization') ?? '') ?? '';
       const credential = await this.credentials.authenticate(
         token,
-        workspaceId
+        workspaceId ?? null
       );
-      const server = await this.provider.for(
-        credential.userId,
-        workspaceId,
-        credential.accessMode
-      );
+      const server =
+        workspaceId === undefined
+          ? this.personal.for(credential.userId, credential.accessMode)
+          : await this.provider.for(
+              credential.userId,
+              workspaceId,
+              credential.accessMode
+            );
       const body = req.body as unknown;
       const isBatch = Array.isArray(body);
       const messages = isBatch ? body : [body];

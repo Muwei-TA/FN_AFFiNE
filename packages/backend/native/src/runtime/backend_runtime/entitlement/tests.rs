@@ -606,48 +606,22 @@ async fn license_install_revoke_rollback_and_stale_fences() {
   .execute(&pool)
   .await
   .unwrap();
-  sqlx::query(
-    "CREATE OR REPLACE FUNCTION rfc11_fail_demotion() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION \
-     'injected demotion failure'; END $$",
-  )
-  .execute(&pool)
-  .await
-  .unwrap();
-  sqlx::query(
-    "CREATE TRIGGER rfc11_fail_demotion BEFORE UPDATE ON workspace_members FOR EACH ROW WHEN (OLD.role='admin' AND \
-     NEW.role='member') EXECUTE FUNCTION rfc11_fail_demotion()",
-  )
-  .execute(&pool)
-  .await
-  .unwrap();
-  let rejected = runtime
-    .revoke_installed_license_v1(workspace.clone(), key.clone(), "generation".into())
-    .await;
-  sqlx::query("DROP TRIGGER rfc11_fail_demotion ON workspace_members")
-    .execute(&pool)
-    .await
-    .unwrap();
-  sqlx::query("DROP FUNCTION rfc11_fail_demotion()")
-    .execute(&pool)
-    .await
-    .unwrap();
-  assert!(rejected.unwrap_err().to_string().contains("injected demotion failure"));
-  let retained: (i64, i64, String) = sqlx::query_as(
-    "SELECT (SELECT count(*) FROM installed_licenses WHERE workspace_id=$1), (SELECT count(*) FROM \
-     workspace_invitations WHERE workspace_id=$1), status FROM entitlements WHERE subject_id=$2",
-  )
-  .bind(&workspace)
-  .bind(&key)
-  .fetch_one(&pool)
-  .await
-  .unwrap();
-  assert_eq!(retained, (1, 1, "active".into()));
   assert!(
     runtime
       .revoke_installed_license_v1(workspace.clone(), key.clone(), "generation".into())
       .await
       .unwrap()
   );
+  let retained: (String, i64) = sqlx::query_as(
+    "SELECT role, (SELECT count(*) FROM workspace_invitations WHERE workspace_id=$1) \
+     FROM workspace_members WHERE workspace_id=$1 AND user_id=$2 AND state='active'",
+  )
+  .bind(&workspace)
+  .bind(&admin)
+  .fetch_one(&pool)
+  .await
+  .unwrap();
+  assert_eq!(retained, ("admin".into(), 1));
   let status: String = sqlx::query_scalar("SELECT status FROM entitlements WHERE subject_id=$1")
     .bind(&key)
     .fetch_one(&pool)

@@ -14,7 +14,7 @@ export class McpCredentialStore extends Store {
     super();
   }
 
-  async list(workspaceId: string, signal?: AbortSignal) {
+  async list(workspaceId: string | null, signal?: AbortSignal) {
     const data = await this.gqlService.gql({
       query: mcpCredentialsQuery,
       variables: { workspaceId },
@@ -38,7 +38,7 @@ export class McpCredentialStore extends Store {
     return data.createMcpCredential;
   }
 
-  async rotate(id: string, workspaceId: string, expirationDays: number) {
+  async rotate(id: string, workspaceId: string | null, expirationDays: number) {
     const data = await this.gqlService.gql({
       query: rotateMcpCredentialMutation,
       variables: { id, workspaceId, expirationDays },
@@ -46,7 +46,7 @@ export class McpCredentialStore extends Store {
     return data.rotateMcpCredential;
   }
 
-  async revoke(id: string, workspaceId: string) {
+  async revoke(id: string, workspaceId: string | null) {
     const data = await this.gqlService.gql({
       query: revokeMcpCredentialMutation,
       variables: { id, workspaceId },

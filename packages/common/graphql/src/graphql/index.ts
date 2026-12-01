@@ -2392,7 +2392,7 @@ export const createMcpCredentialMutation = {
 export const mcpCredentialsQuery = {
   id: 'mcpCredentialsQuery' as const,
   op: 'mcpCredentials',
-  query: `query mcpCredentials($workspaceId: String!) {
+  query: `query mcpCredentials($workspaceId: String) {
   mcpCredentialReadWriteAvailable
   mcpCredentials(workspaceId: $workspaceId) {
     id
@@ -2413,7 +2413,7 @@ export const mcpCredentialsQuery = {
 export const revokeMcpCredentialMutation = {
   id: 'revokeMcpCredentialMutation' as const,
   op: 'revokeMcpCredential',
-  query: `mutation revokeMcpCredential($id: ID!, $workspaceId: String!) {
+  query: `mutation revokeMcpCredential($id: ID!, $workspaceId: String) {
   revokeMcpCredential(id: $id, workspaceId: $workspaceId)
 }`,
 };
@@ -2421,7 +2421,7 @@ export const revokeMcpCredentialMutation = {
 export const rotateMcpCredentialMutation = {
   id: 'rotateMcpCredentialMutation' as const,
   op: 'rotateMcpCredential',
-  query: `mutation rotateMcpCredential($id: ID!, $workspaceId: String!, $expirationDays: Int!) {
+  query: `mutation rotateMcpCredential($id: ID!, $workspaceId: String, $expirationDays: Int!) {
   rotateMcpCredential(
     id: $id
     workspaceId: $workspaceId

@@ -1,4 +1,11 @@
-import { CanActivate, Injectable, UseGuards } from '@nestjs/common';
+import {
+  CanActivate,
+  type ExecutionContext,
+  Injectable,
+  UseGuards,
+} from '@nestjs/common';
+
+import { GqlExecutionContext } from '@nestjs/graphql';
 
 import { OnEvent } from '../../base/event';
 import { BackendRuntimeProvider } from '../../core/backend-runtime';
@@ -33,6 +40,9 @@ export class CopilotFeatureService {
   }
 
   private syncServerFeature() {
+    if (env.selfhosted || this.enabled)
+      this.server.enableFeature(ServerFeature.PersonalMcp);
+    else this.server.disableFeature(ServerFeature.PersonalMcp);
     if (this.enabled) {
       this.server.enableFeature(ServerFeature.Copilot);
     } else {
@@ -52,3 +62,23 @@ export class CopilotFeatureGuard implements CanActivate {
 }
 
 export const CopilotEnabled = () => UseGuards(CopilotFeatureGuard);
+
+@Injectable()
+export class McpFeatureGuard implements CanActivate {
+  constructor(private readonly feature: CopilotFeatureService) {}
+
+  canActivate(context: ExecutionContext) {
+    if (env.selfhosted) {
+      if (context.getType() === 'http') {
+        if (context.switchToHttp().getRequest().params.workspaceId == null)
+          return true;
+      } else {
+        const args = GqlExecutionContext.create(context).getArgs();
+        if ((args.input?.workspaceId ?? args.workspaceId) == null) return true;
+      }
+    }
+    this.feature.assertEnabled();
+    return true;
+  }
+}
+export const McpEnabled = () => UseGuards(McpFeatureGuard);

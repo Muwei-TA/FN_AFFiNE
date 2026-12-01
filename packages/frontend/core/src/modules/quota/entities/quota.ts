@@ -77,7 +77,10 @@ function workspaceQuotaFromState(
       blobLimit: formatSize(state.blobLimit),
       storageQuota: formatSize(state.storageQuota),
       historyPeriod: formatHistoryPeriod(state.historyPeriodSeconds),
-      memberLimit: state.seatLimit.toString(),
+      memberLimit:
+        state.seatLimit === 0x7fffffff
+          ? 'Unlimited'
+          : state.seatLimit.toString(),
       memberCount: state.memberCount.toString(),
       overcapacityMemberCount: state.overcapacityMemberCount.toString(),
     },

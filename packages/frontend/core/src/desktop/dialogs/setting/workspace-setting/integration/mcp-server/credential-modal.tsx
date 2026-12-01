@@ -16,6 +16,7 @@ export const McpCredentialModal = ({
   mode,
   revealed,
   config,
+  personal,
   workspaceName,
   readWriteAvailable,
   onCreate,
@@ -24,6 +25,7 @@ export const McpCredentialModal = ({
   mode: 'create' | 'reveal' | null;
   revealed: RevealedCredential | null;
   config: string;
+  personal: boolean;
   workspaceName?: string;
   readWriteAvailable: boolean;
   onCreate: (
@@ -79,7 +81,9 @@ export const McpCredentialModal = ({
             {t['com.affine.integration.mcp-server.create.title']()}
           </div>
           <div className={styles.description}>
-            {t['com.affine.integration.mcp-server.create.description']()}
+            {personal
+              ? t['com.affine.integration.mcp-server.personal.description']()
+              : t['com.affine.integration.mcp-server.create.description']()}
           </div>
           <div className={styles.form}>
             <label className={styles.field}>

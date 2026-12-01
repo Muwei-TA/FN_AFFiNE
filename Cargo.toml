@@ -1,4 +1,5 @@
 [workspace]
+exclude = ["packages/backend/native/vendor/affine_core"]
 members = [
   "./packages/backend/native",
   "./packages/common/native",

@@ -806,7 +806,7 @@ input CreateMcpCredentialInput {
   accessMode: McpAccessMode! = READ_ONLY
   expirationDays: Int! = 90
   name: String!
-  workspaceId: String!
+  workspaceId: String
 }
 
 input CreateUserInput {
@@ -1566,7 +1566,7 @@ type McpCredentialType {
   name: String!
   revokedAt: DateTime
   status: McpCredentialStatus!
-  workspaceId: String!
+  workspaceId: String
 }
 
 type MeetingActionItemType {
@@ -1761,11 +1761,11 @@ type Mutation {
   revokeCommercialEntitlement(targetId: String!, targetType: String!): Boolean!
   revokeDocUserRoles(input: RevokeDocUserRoleInput!): Boolean!
   revokeInviteLink(workspaceId: String!): Boolean!
-  revokeMcpCredential(id: ID!, workspaceId: String!): Boolean!
+  revokeMcpCredential(id: ID!, workspaceId: String): Boolean!
   revokeMember(userId: String!, workspaceId: String!): Boolean!
   revokePublicDoc(docId: String!, workspaceId: String!): DocType!
   rotateAuthSigningKey(expectedActiveKeyId: String!): [AuthSigningKeyType!]!
-  rotateMcpCredential(expirationDays: Int! = 90, id: ID!, workspaceId: String!): RevealedMcpCredentialType!
+  rotateMcpCredential(expirationDays: Int! = 90, id: ID!, workspaceId: String): RevealedMcpCredentialType!
   rotateWorkspaceByokCredential(input: RotateWorkspaceByokCredentialInput!): WorkspaceByokProfileType!
   sendChangeEmail(callbackUrl: String!): Boolean!
   sendChangePasswordEmail(callbackUrl: String!, email: String @deprecated(reason: "fetched from signed in user")): Boolean!
@@ -2065,7 +2065,7 @@ type Query {
   """get workspace invitation info"""
   getInviteInfo(inviteId: String!): InvitationType!
   mcpCredentialReadWriteAvailable: Boolean!
-  mcpCredentials(workspaceId: String!): [McpCredentialType!]!
+  mcpCredentials(workspaceId: String): [McpCredentialType!]!
   prices: [SubscriptionPrice!]!
 
   """Get public user by id"""
@@ -2389,6 +2389,7 @@ enum ServerFeature {
   LocalWorkspace
   OAuth
   Payment
+  PersonalMcp
 }
 
 type SpaceAccessDeniedDataType {

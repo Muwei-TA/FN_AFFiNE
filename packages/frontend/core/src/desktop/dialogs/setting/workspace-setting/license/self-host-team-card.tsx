@@ -62,6 +62,10 @@ export const SelfHostTeamCard = () => {
     revalidate();
   }, [revalidate]);
 
+  const memberLimit =
+    workspaceQuota?.memberLimit === 0x7fffffff
+      ? t['com.affine.workspace.members.unlimited']()
+      : workspaceQuota?.humanReadable.memberLimit;
   const description = useMemo(() => {
     if (isTeam) {
       return (
@@ -94,9 +98,9 @@ export const SelfHostTeamCard = () => {
     return t[
       'com.affine.settings.workspace.license.self-host-team.free.description'
     ]({
-      memberCount: workspaceQuota?.humanReadable.memberLimit || '10',
+      memberCount: memberLimit || '10',
     });
-  }, [isOneTimePurchase, isTeam, license, t, workspaceQuota]);
+  }, [isOneTimePurchase, isTeam, license, t, memberLimit]);
   const handleClick = useCallback(() => {
     if (isLocalWorkspace) {
       confirmEnableCloud(workspace);
@@ -201,7 +205,7 @@ export const SelfHostTeamCard = () => {
             <span>
               {isTeam && !isOneTimePurchase
                 ? license?.quantity || ''
-                : `${workspaceQuota?.memberCount}/${workspaceQuota?.memberLimit}`}
+                : `${workspaceQuota?.memberCount}/${memberLimit}`}
             </span>
           </div>
         </div>

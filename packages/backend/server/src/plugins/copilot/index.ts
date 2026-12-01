@@ -13,9 +13,14 @@ import { WorkspaceModule } from '../../core/workspaces';
 import { IndexerModule } from '../indexer';
 import { CopilotAttachmentController } from './attachment-controller';
 import { CopilotController } from './controller';
-import { CopilotFeatureGuard, CopilotFeatureService } from './feature';
+import {
+  CopilotFeatureGuard,
+  CopilotFeatureService,
+  McpFeatureGuard,
+} from './feature';
 import { WorkspaceMcpController } from './mcp/controller';
 import { McpCredentialService } from './mcp/credential';
+import { PersonalMcpProvider } from './mcp/personal';
 import { McpCredentialResolver } from './mcp/resolver';
 import {
   COPILOT_API_PROVIDERS,
@@ -39,8 +44,8 @@ const COPILOT_SHARED_IMPORTS = [
 
 @Module({
   imports: [ServerConfigModule],
-  providers: [CopilotFeatureService, CopilotFeatureGuard],
-  exports: [CopilotFeatureService, CopilotFeatureGuard],
+  providers: [CopilotFeatureService, CopilotFeatureGuard, McpFeatureGuard],
+  exports: [CopilotFeatureService, CopilotFeatureGuard, McpFeatureGuard],
 })
 export class CopilotAvailabilityModule {}
 
@@ -82,7 +87,7 @@ export class CopilotApiModule {}
     CopilotFeatureModule,
     CopilotApiModule,
   ],
-  providers: [McpCredentialService, McpCredentialResolver],
+  providers: [McpCredentialService, McpCredentialResolver, PersonalMcpProvider],
   controllers: [
     CopilotAttachmentController,
     CopilotController,

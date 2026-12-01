@@ -25,7 +25,7 @@ export const MemberOptions = ({
   const t = useI18n();
   const membersService = useService(WorkspaceMembersService);
   const permission = useService(WorkspacePermissionService).permission;
-  const isTeam = useLiveData(permission.isTeam$);
+  const canManageAdmins = useLiveData(permission.canManageAdmins$);
   const { openConfirmModal } = useConfirmModal();
 
   const openRemoveConfirmModal = useCallback(
@@ -249,7 +249,7 @@ export const MemberOptions = ({
         label: t['com.affine.payment.member.team.change.admin'](),
         onClick: handleChangeToAdmin,
         show:
-          isTeam &&
+          canManageAdmins &&
           isOwner &&
           member.permission !== Permission.Owner &&
           member.permission !== Permission.Admin &&
@@ -272,7 +272,7 @@ export const MemberOptions = ({
     handleRevoke,
     isAdmin,
     isOwner,
-    isTeam,
+    canManageAdmins,
     member.permission,
     member.status,
     t,

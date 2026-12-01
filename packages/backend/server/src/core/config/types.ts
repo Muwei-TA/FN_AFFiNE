@@ -7,6 +7,7 @@ export enum ServerFeature {
   Copilot = 'copilot',
   CopilotEmbedding = 'copilot_embedding',
   Payment = 'payment',
+  PersonalMcp = 'personal_mcp',
   OAuth = 'oauth',
   Indexer = 'indexer',
   Comment = 'comment',

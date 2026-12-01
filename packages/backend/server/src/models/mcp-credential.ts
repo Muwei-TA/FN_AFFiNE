@@ -11,7 +11,7 @@ export type CreateMcpCredential = {
   secretHash: string;
   fingerprint: string;
   userId: string;
-  workspaceId: string;
+  workspaceId: string | null;
   accessMode: McpAccessMode;
   expiresAt: Date;
   graceEndsAt?: Date | null;
@@ -19,7 +19,7 @@ export type CreateMcpCredential = {
 
 @Injectable()
 export class McpCredentialModel extends BaseModel {
-  list(userId: string, workspaceId: string) {
+  list(userId: string, workspaceId: string | null) {
     return this.db.mcpCredential.findMany({
       where: { userId, workspaceId },
       orderBy: [{ familyId: 'asc' }, { generation: 'desc' }],
@@ -34,7 +34,11 @@ export class McpCredentialModel extends BaseModel {
     return this.db.mcpCredential.findUnique({ where: { id } });
   }
 
-  async revokeFamily(familyId: string, userId: string, workspaceId: string) {
+  async revokeFamily(
+    familyId: string,
+    userId: string,
+    workspaceId: string | null
+  ) {
     return await this.db.mcpCredential.updateMany({
       where: { familyId, userId, workspaceId, revokedAt: null },
       data: { revokedAt: new Date() },
@@ -44,7 +48,7 @@ export class McpCredentialModel extends BaseModel {
   async replace(
     id: string,
     userId: string,
-    workspaceId: string,
+    workspaceId: string | null,
     replacedById: string,
     expiresAt: Date
   ) {
@@ -60,7 +64,7 @@ export class McpCredentialModel extends BaseModel {
     });
   }
 
-  async authenticate(id: string, workspaceId: string) {
+  async authenticate(id: string, workspaceId: string | null) {
     const now = new Date();
     return await this.db.mcpCredential.findFirst({
       where: {

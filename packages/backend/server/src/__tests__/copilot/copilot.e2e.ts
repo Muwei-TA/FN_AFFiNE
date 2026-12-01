@@ -18,7 +18,7 @@ import ava from 'ava';
 
 import { ServerFeature, ServerService } from '../../core';
 import { BackendRuntimeProvider } from '../../core/backend-runtime';
-import { Models } from '../../models';
+import { Models, WorkspaceRole } from '../../models';
 import { processImage } from '../../native';
 import { McpCredentialService } from '../../plugins/copilot/mcp/credential';
 import { WorkspaceMcpProvider } from '../../plugins/copilot/mcp/provider';
@@ -376,6 +376,35 @@ test('MCP credentials remain endpoint-bound through rotate, revoke and expiry', 
     accessMode: McpAccessMode.READ_ONLY,
   });
   await t.throwsAsync(credentials.authenticate(issued.token, other.id));
+  await t.throwsAsync(credentials.authenticate(issued.token, null));
+  const personal = await credentials.create({
+    userId: user.id,
+    workspaceId: null,
+    name: 'Personal account',
+    accessMode: McpAccessMode.READ_ONLY,
+    expirationDays: 30,
+  });
+  await t.throwsAsync(credentials.authenticate(personal.token, target.id));
+  t.is((await credentials.authenticate(personal.token, null)).userId, user.id);
+  const discovery = await app
+    .POST('/api/mcp')
+    .set('Authorization', `Bearer ${personal.token}`)
+    .send({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name: 'list_workspaces', arguments: {} },
+    })
+    .expect(200);
+  const workspaces = JSON.parse(discovery.body.result.content[0].text) as {
+    id: string;
+  }[];
+  t.deepEqual(
+    new Set(workspaces.map(workspace => workspace.id)),
+    new Set([target.id, other.id])
+  );
+  await credentials.revoke(personal.credential.id, user.id, null);
+  await t.throwsAsync(credentials.authenticate(personal.token, null));
   const response = await app
     .POST(`/api/workspaces/${target.id}/mcp`)
     .set('Authorization', `Bearer ${issued.token}`)
@@ -418,4 +447,73 @@ test('MCP credentials remain endpoint-bound through rotate, revoke and expiry', 
     data: { expiresAt: new Date(0) },
   });
   await t.throwsAsync(credentials.authenticate(disabled.token, target.id));
+});
+
+test('one personal credential follows the caller across workspace membership changes', async t => {
+  const { app } = t.context;
+  const models = app.get(Models);
+  const credentials = app.get(McpCredentialService);
+  const user = await models.user.create({
+    email: `caller-${randomUUID()}@example.com`,
+    password: '123456',
+  });
+  const peer = await models.user.create({
+    email: `peer-${randomUUID()}@example.com`,
+    password: '123456',
+  });
+  const first = await models.workspace.create(user.id);
+  const second = await models.workspace.create(user.id);
+  const shared = await models.workspace.create(peer.id);
+  const token = (
+    await credentials.create({
+      userId: user.id,
+      workspaceId: null,
+      name: 'Personal',
+      accessMode: McpAccessMode.READ_WRITE,
+      expirationDays: 30,
+    })
+  ).token;
+  const call = async (name: string, args: Record<string, unknown>) =>
+    (
+      await app
+        .POST('/api/mcp')
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: { name, arguments: args },
+        })
+        .expect(200)
+    ).body;
+  for (const { id } of [first, second]) {
+    const response = await call('list_members', { workspaceId: id });
+    t.is(JSON.parse(response.result.content[0].text)[0].id, user.id);
+  }
+  t.truthy((await call('list_members', { workspaceId: shared.id })).error);
+  await models.workspaceMember.setActive(
+    shared.id,
+    user.id,
+    WorkspaceRole.Collaborator
+  );
+  const visible = JSON.parse(
+    (await call('list_workspaces', {})).result.content[0].text
+  ) as { id: string }[];
+  t.true(visible.some(entry => entry.id === shared.id));
+  t.truthy((await call('list_members', { workspaceId: shared.id })).result);
+  t.truthy(
+    (
+      await call('set_member_role', {
+        workspaceId: shared.id,
+        userId: user.id,
+        permission: 'Admin',
+      })
+    ).error
+  );
+  await app
+    .get(PrismaClient)
+    .workspaceMember.deleteMany({
+      where: { workspaceId: shared.id, userId: user.id },
+    });
+  t.truthy((await call('list_members', { workspaceId: shared.id })).error);
 });

@@ -1406,7 +1406,7 @@ model McpCredential {
   secretHash   String        @unique @map("secret_hash") @db.VarChar
   fingerprint  String        @db.VarChar
   userId       String        @map("user_id") @db.VarChar
-  workspaceId  String        @map("workspace_id") @db.VarChar
+  workspaceId  String?       @map("workspace_id") @db.VarChar
   accessMode   McpAccessMode @default(READ_ONLY) @map("access_mode")
   createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   expiresAt    DateTime      @map("expires_at") @db.Timestamptz(3)
@@ -1416,7 +1416,7 @@ model McpCredential {
   graceEndsAt  DateTime?     @map("grace_ends_at") @db.Timestamptz(3)
 
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@unique([familyId, generation])
   @@index([userId, workspaceId])

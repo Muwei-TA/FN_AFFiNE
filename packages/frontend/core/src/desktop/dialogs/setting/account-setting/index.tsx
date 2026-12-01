@@ -26,6 +26,7 @@ import {
 import type { SettingState } from '../types';
 import { AIUsagePanel } from './ai-usage-panel';
 import { DeleteAccount } from './delete-account';
+import { McpCredentialPanel } from '../workspace-setting/integration/mcp-server/setting-panel';
 import { IntegrationsPanel } from './integrations-panel';
 import { StorageProgress } from './storage-progress';
 import * as styles from './style.css';
@@ -360,6 +361,9 @@ export const AccountSetting = ({
         <StoragePanel onChangeSettingState={onChangeSettingState} />
         {serverFeatures?.copilot && (
           <AIUsagePanel onChangeSettingState={onChangeSettingState} />
+        )}
+        {serverFeatures?.personalmcp && (
+          <McpCredentialPanel key={account.id} workspaceId={null} />
         )}
         <IntegrationsPanel onChangeSettingState={onChangeSettingState} />
         <SettingRow
