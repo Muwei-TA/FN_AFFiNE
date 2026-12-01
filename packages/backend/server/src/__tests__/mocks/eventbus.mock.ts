@@ -6,6 +6,7 @@ import { EventName } from '../../base/event/def';
 export class MockEventBus {
   private readonly stub = Sinon.createStubInstance(EventBus);
 
+  on: Sinon.SinonStub = this.stub.on;
   emit: Sinon.SinonStub = this.stub.emitAsync;
   emitAsync: Sinon.SinonStub = this.stub.emitAsync;
   emitDetached: Sinon.SinonStub = this.stub.emitAsync;

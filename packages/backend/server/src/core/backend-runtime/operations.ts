@@ -1,3 +1,8 @@
+import type {
+  RuntimeSeatActivationInput,
+  RuntimeSeatReviewInput,
+} from '@affine/server-native';
+
 import {
   AccessDenied,
   BadRequest,
@@ -570,13 +575,7 @@ export class BackendRuntimeCoreOperations {
     );
   }
 
-  async activateWorkspaceSeatV1(input: {
-    workspaceId: string;
-    actorUserId: string;
-    targetUserId: string;
-    requireManagePermission: boolean;
-    invitationId?: string;
-  }) {
+  async activateWorkspaceSeatV1(input: RuntimeSeatActivationInput) {
     return await this.measured('activateWorkspaceSeatV1', rt =>
       this.quotaRuntime(rt).activateWorkspaceSeatV1(input)
     );
@@ -596,11 +595,7 @@ export class BackendRuntimeCoreOperations {
     );
   }
 
-  async reserveWorkspaceReviewSeatV1(input: {
-    workspaceId: string;
-    targetUserId: string;
-    inviterUserId: string;
-  }) {
+  async reserveWorkspaceReviewSeatV1(input: RuntimeSeatReviewInput) {
     return await this.measured('reserveWorkspaceReviewSeatV1', rt =>
       this.quotaRuntime(rt).reserveWorkspaceReviewSeatV1(input)
     );

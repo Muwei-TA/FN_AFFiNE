@@ -30,6 +30,10 @@ export function isValidCacheTtl(ttl: unknown): ttl is number {
 export class CacheProvider {
   constructor(private readonly redis: Redis) {}
 
+  get keyPrefix(): string {
+    return this.redis.options.keyPrefix ?? '';
+  }
+
   // standard operation
   async get<T = unknown>(key: string): Promise<T> {
     return this.redis

@@ -7,6 +7,9 @@ use super::{mail::AuthRequestSource, security_challenge::SecurityChallengeKind};
 #[serde(tag = "action", rename_all = "snake_case")]
 pub(super) enum AuthSessionCommand {
   InitializeKeyring,
+  ActiveSocketSessions {
+    ids: Vec<String>,
+  },
   Exchange {
     code: String,
     #[serde(rename = "installationId")]
@@ -221,7 +224,8 @@ pub(super) enum SignupInvitation {
     invite_id: String,
   },
   Link {
-    invite_id: String,
+    #[serde(flatten)]
+    link: crate::runtime::types::RuntimeInviteLink,
     workspace_id: String,
     inviter_user_id: String,
   },
@@ -330,6 +334,7 @@ pub(super) struct CurrentUser {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Principal {
+  pub(super) auth_epoch: i32,
   pub(super) id: String,
   pub(super) session_id: String,
   pub(super) user_id: String,

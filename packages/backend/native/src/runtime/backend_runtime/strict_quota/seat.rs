@@ -73,7 +73,8 @@ impl BackendRuntime {
   #[napi]
   pub async fn reserve_workspace_review_seat_v1(&self, input: RuntimeSeatReviewInput) -> Result<bool> {
     let pool = self.pool().await?;
-    let deployment = self.config()?.deployment;
+    let config = self.config()?;
+    let deployment = config.deployment;
     let mut tx = pool
       .begin()
       .await
@@ -85,6 +86,9 @@ impl BackendRuntime {
         .permission_telemetry
         .quota_guard("seat", "reserve", "deny", "seat_limit");
       return Ok(false);
+    }
+    if let Some(link) = &input.link {
+      super::super::invite_link::require_current_link(&config, &input.workspace_id, link).await?;
     }
     tx.commit()
       .await
@@ -99,7 +103,8 @@ impl BackendRuntime {
   #[napi]
   pub async fn activate_workspace_seat_v1(&self, input: RuntimeSeatActivationInput) -> Result<bool> {
     let pool = self.pool().await?;
-    let deployment = self.config()?.deployment;
+    let config = self.config()?;
+    let deployment = config.deployment;
     let authorizer = PermissionAuthorizer::with_telemetry(pool.clone(), deployment, self.permission_telemetry.clone());
     let mut tx = pool
       .begin()
@@ -120,6 +125,9 @@ impl BackendRuntime {
       false
     };
     activate_seat(&mut tx, deployment, owner_id, &input, manage_allowed, None).await?;
+    if let Some(link) = &input.link {
+      super::super::invite_link::require_current_link(&config, &input.workspace_id, link).await?;
+    }
     tx.commit()
       .await
       .map_err(|error| RuntimeError::database("commit strict seat activation", error))?;

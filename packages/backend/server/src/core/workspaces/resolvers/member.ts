@@ -1,3 +1,4 @@
+import type { RuntimeInviteLink } from '@affine/server-native';
 import {
   Args,
   Context,
@@ -625,10 +626,11 @@ export class WorkspaceMemberResolver {
         user.id
       );
 
+      const link = { inviteId, keyPrefix: invitation.keyPrefix };
       if (role) {
         // if status is pending, should accept the invitation directly
         if (role.status === WorkspaceMemberStatus.Pending) {
-          await this.acceptInvitationByEmail(role);
+          await this.acceptInvitationByEmail(role, link);
           return true;
         } else {
           throw new AlreadyInSpace({ spaceId: invitation.workspaceId });
@@ -637,7 +639,8 @@ export class WorkspaceMemberResolver {
       await this.acceptInvitationByLink(
         user,
         invitation.workspaceId,
-        invitation.inviterUserId
+        invitation.inviterUserId,
+        link
       );
       return true;
     }
@@ -687,7 +690,10 @@ export class WorkspaceMemberResolver {
     return true;
   }
 
-  private async acceptInvitationByEmail(role: WorkspaceUserCompat) {
+  private async acceptInvitationByEmail(
+    role: WorkspaceUserCompat,
+    link?: RuntimeInviteLink
+  ) {
     try {
       await this.runtime.activateWorkspaceSeatV1({
         workspaceId: role.workspaceId,
@@ -695,12 +701,14 @@ export class WorkspaceMemberResolver {
         targetUserId: role.userId,
         requireManagePermission: false,
         invitationId: role.id,
+        link,
       });
     } catch (error) {
       switch (backendRuntimeErrorCode(error)) {
         case 'seat_limit':
           throw new NoMoreSeat({ spaceId: role.workspaceId });
         case 'workspace_invitation_not_found':
+        case 'workspace_invitation_invalid':
         case 'workspace_invitation_not_activatable':
           throw new InvalidInvitation();
       }
@@ -721,18 +729,26 @@ export class WorkspaceMemberResolver {
   private async acceptInvitationByLink(
     user: CurrentUser,
     workspaceId: string,
-    inviterId: string
+    inviterId: string,
+    link: RuntimeInviteLink
   ) {
     let inviter = await this.models.user.getPublicUser(inviterId);
     if (!inviter) {
       inviter = await this.models.workspaceUser.getOwner(workspaceId);
     }
 
-    const reserved = await this.runtime.reserveWorkspaceReviewSeatV1({
-      workspaceId,
-      targetUserId: user.id,
-      inviterUserId: inviter.id,
-    });
+    const reserved = await this.runtime
+      .reserveWorkspaceReviewSeatV1({
+        workspaceId,
+        targetUserId: user.id,
+        inviterUserId: inviter.id,
+        link,
+      })
+      .catch(error => {
+        if (backendRuntimeErrorCode(error) === 'workspace_invitation_invalid')
+          throw new InvalidInvitation();
+        throw error;
+      });
     if (!reserved) throw new NoMoreSeat({ spaceId: workspaceId });
     const role = await this.models.workspaceUser.get(workspaceId, user.id);
     if (!role) {

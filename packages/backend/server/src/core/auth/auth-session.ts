@@ -79,6 +79,17 @@ export class AuthSessionService {
     private readonly event: EventBus
   ) {}
 
+  async activeSocketSessions(ids: string[]) {
+    const rows = await this.rt.executeAuthSessionCommandV1<
+      {
+        id: string;
+        authEpoch: number;
+        authSessionId: string | null;
+      }[]
+    >({ action: 'active_socket_sessions', ids });
+    return new Map(rows.map(row => [row.id, row]));
+  }
+
   async refresh(refreshToken: string, appVersion?: string, attemptId?: string) {
     const result = await this.rt.executeAuthSessionCommandV1<AuthRefreshResult>(
       {

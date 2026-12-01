@@ -441,6 +441,54 @@ test('changing a password disconnects both document sessions and rejects their o
   }
 });
 
+test('subscription recovery clears stale cookie and JWT connections and preserves another user', async t => {
+  const rotated = await login(app);
+  const healthy = await loginWithCookie(app);
+  const changedEpoch = await loginWithCookie(app);
+  const staleEpoch = createClient(url, changedEpoch.cookieHeader);
+  const cookie = createClient(url, rotated.cookieHeader);
+  const jwt = createClient(url, undefined, {
+    token: rotated.token,
+    tokenType: 'jwt',
+  });
+  const survivor = createClient(url, healthy.cookieHeader);
+  try {
+    await Promise.all([cookie, jwt, staleEpoch, survivor].map(waitForConnect));
+    // A different process committed the rotation while the local subscriber was offline.
+    await app.get(BackendRuntimeProvider).executeAuthSessionCommandV1({
+      action: 'change_password_with_current',
+      userId: rotated.user.id,
+      currentPassword: rotated.user.password,
+      newPassword: 'rotated-test-password',
+    });
+    await app.get(PrismaClient).user.update({
+      where: { id: changedEpoch.user.id },
+      data: { authEpoch: { increment: 1 } },
+    });
+    t.true(cookie.connected && jwt.connected && staleEpoch.connected);
+    await app.get(EventBus).emitAsync('eventbus.subscription.ready', {});
+    await Promise.all([cookie, jwt, staleEpoch].map(waitForDisconnect));
+    unwrapResponse(
+      t,
+      await emitWithAck(survivor, 'space:join-batch', {
+        spaces: [
+          {
+            spaceType: 'userspace',
+            spaceId: healthy.user.id,
+            docId: 'preferences',
+          },
+        ],
+        protocolVersion: 2,
+        clientVersion: '0.27.5',
+      })
+    );
+    t.true(survivor.connected);
+  } finally {
+    for (const socket of [cookie, jwt, staleEpoch, survivor])
+      socket.disconnect();
+  }
+});
+
 test('push requires an authorized document subscription', async t => {
   const { user, cookieHeader } = await loginWithCookie(app);
   const spaceId = user.id;

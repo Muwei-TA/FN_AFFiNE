@@ -413,7 +413,16 @@ pub struct RuntimeSeatReservationInput {
 }
 
 #[napi_derive::napi(object)]
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RuntimeInviteLink {
+  pub invite_id: String,
+  pub key_prefix: Option<String>,
+}
+
+#[napi_derive::napi(object)]
 pub struct RuntimeSeatActivationInput {
+  pub link: Option<RuntimeInviteLink>,
   pub workspace_id: String,
   pub actor_user_id: String,
   pub target_user_id: String,
@@ -423,6 +432,7 @@ pub struct RuntimeSeatActivationInput {
 
 #[napi_derive::napi(object)]
 pub struct RuntimeSeatReviewInput {
+  pub link: Option<RuntimeInviteLink>,
   pub workspace_id: String,
   pub target_user_id: String,
   pub inviter_user_id: String,

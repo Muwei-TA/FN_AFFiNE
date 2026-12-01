@@ -115,7 +115,9 @@ export class WorkspaceService {
     const current = await this.cache.get<{ inviteId: string }>(
       `workspace:inviteLink:${link.workspaceId}`
     );
-    return current?.inviteId === inviteId ? link : null;
+    return current?.inviteId === inviteId
+      ? { ...link, keyPrefix: this.cache.keyPrefix }
+      : null;
   }
 
   @Transactional()
@@ -135,7 +137,8 @@ export class WorkspaceService {
     const invite = await this.getInviteLinkById(inviteId);
     if (invite) {
       return {
-        ...invite,
+        workspaceId: invite.workspaceId,
+        inviterUserId: invite.inviterUserId,
         isLink: true,
         inviteeUserId: null,
       };

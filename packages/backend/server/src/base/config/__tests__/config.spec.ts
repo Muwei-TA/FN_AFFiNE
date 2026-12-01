@@ -12,6 +12,7 @@ import {
 } from '../../../__tests__/utils/runtime-config';
 import { BackendRuntimeProvider } from '../../../core/backend-runtime';
 import { ServerConfigHandle } from '../../../native';
+import { Cache } from '../../cache';
 import { InvalidAppConfig } from '../../error';
 import { CryptoHelper } from '../../helpers';
 import { CacheRedis, SessionRedis, SocketIoRedis } from '../../redis/instances';
@@ -92,7 +93,7 @@ test('should read static config from the shared handle', t => {
         redis: {
           host: '127.0.0.1',
           db: 4,
-          ioredis: { enableAutoPipelining: true },
+          ioredis: { enableAutoPipelining: true, keyPrefix: 'tenant:' },
         },
       })
     );
@@ -165,6 +166,7 @@ test('should read static config from the shared handle', t => {
       const redisUrl = new URL(handle.redisUrl()!);
       t.is(cache.options.host, redisUrl.hostname);
       t.true(cache.options.enableAutoPipelining);
+      t.is(new Cache(cache).keyPrefix, 'tenant:');
       const baseDb = Number(redisUrl.pathname.slice(1));
       t.is(cache.options.db, baseDb);
       t.is(session.options.db, baseDb + 2);

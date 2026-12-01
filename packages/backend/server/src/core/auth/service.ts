@@ -36,7 +36,7 @@ import {
   SESSION_COOKIE_NAME,
   USER_COOKIE_NAME,
 } from './input';
-import type { CurrentUser } from './session';
+import type { CurrentUser, Session } from './session';
 import type { NativeLoginResult, SessionIssueInput } from './session-issuer';
 
 declare global {
@@ -220,7 +220,10 @@ export class AuthService implements OnApplicationBootstrap {
   async getUserSession(
     sessionId: string,
     userId?: string
-  ): Promise<{ user: CurrentUser; session: UserSession } | null> {
+  ): Promise<{
+    user: CurrentUser;
+    session: Session;
+  } | null> {
     const result = await resolveCookiePrincipal(
       this.rt,
       sessionId,

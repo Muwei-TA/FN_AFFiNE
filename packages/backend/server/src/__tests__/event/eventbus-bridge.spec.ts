@@ -185,6 +185,26 @@ ava(
   }
 );
 
+ava(
+  'EventBus signals local recovery only after the ready subscription is acknowledged',
+  async t => {
+    const subscribed = Promise.withResolvers<number>();
+    const { bus, redisClients, published } = createEventBusWithMocks(
+      () => subscribed.promise
+    );
+    const recovered = Sinon.spy();
+    bus.on('eventbus.subscription.ready', recovered);
+    await bus.onApplicationBootstrap();
+    redisClients[1].emit('ready');
+    t.true(recovered.notCalled);
+    subscribed.resolve(1);
+    await new Promise(resolve => setImmediate(resolve));
+    t.true(recovered.calledOnce);
+    t.is(published.length, 0);
+    await bus.onModuleDestroy();
+  }
+);
+
 ava.serial(
   'AFFINE_ENV alone distinguishes beta and production delivery and invalidates batchRoom',
   async t => {

@@ -290,12 +290,44 @@ export const Public = () => SetMetadata(PUBLIC_ENTRYPOINT_SYMBOL, true);
 
 export const AuthWebsocketOptionsProvider: FactoryProvider = {
   provide: WEBSOCKET_OPTIONS,
-  useFactory: (config: Config, guard: AuthGuard, events: EventBus) => {
-    const connections = new Map<string, Set<Socket>>();
+  useFactory: (
+    config: Config,
+    guard: AuthGuard,
+    events: EventBus,
+    authSessions: AuthSessionService
+  ) => {
+    const connections = new Map<Socket, Session>();
+    let recoveryGeneration = 0;
+    const revalidate = async (entries: [Socket, Session][]) => {
+      if (!entries.length) return;
+      const ids = [...new Set(entries.map(([, session]) => session.id))];
+      const active = await authSessions
+        .activeSocketSessions(ids)
+        .catch(error => {
+          for (const [socket] of entries) socket.conn.close(true);
+          throw error;
+        });
+      for (const [socket, session] of entries) {
+        const current = active.get(session.id);
+        const authId = (session as Partial<AuthSessionPrincipal>).authSessionId;
+        if (
+          !current ||
+          current.authEpoch !== session.authEpoch ||
+          (authId && authId !== current.authSessionId)
+        ) {
+          socket.conn.close(true);
+        }
+      }
+    };
+    events.on('eventbus.subscription.ready', async () => {
+      recoveryGeneration++;
+      await revalidate([...connections]);
+    });
     const handshakes = new Set<Set<string>>();
     events.on('auth.password.changed', ({ userId }) => {
       for (const revoked of handshakes) revoked.add(userId);
-      for (const socket of connections.get(userId) ?? []) {
+      for (const [socket, session] of connections) {
+        if (session.user.id !== userId) continue;
         // Closing the transport allows a client with fresh cookies to reconnect.
         socket.conn.close(true);
       }
@@ -316,6 +348,7 @@ export const AuthWebsocketOptionsProvider: FactoryProvider = {
         upgradeReq.session = undefined;
         // A rotation may commit between the principal lookup and socket registration.
         const revoked = new Set<string>();
+        const generation = recoveryGeneration;
         handshakes.add(revoked);
         const session = await guard.signIn(upgradeReq).catch(() => null);
         handshakes.delete(revoked);
@@ -325,21 +358,19 @@ export const AuthWebsocketOptionsProvider: FactoryProvider = {
           socket.conn.readyState !== 'open'
         )
           return false;
-        const userId = session.user.id;
-        const sockets = connections.get(userId) ?? new Set<Socket>();
-        connections.set(userId, sockets);
-        sockets.add(socket);
+        connections.set(socket, session);
         const remove = () => {
           socket.conn.off('close', remove);
           socket.off('disconnect', remove);
-          sockets.delete(socket);
-          if (!sockets.size) connections.delete(userId);
+          connections.delete(socket);
         };
         socket.conn.once('close', remove);
         socket.once('disconnect', remove);
-        return true;
+        if (generation !== recoveryGeneration)
+          await revalidate([[socket, session]]);
+        return socket.conn.readyState === 'open';
       },
     };
   },
-  inject: [Config, AuthGuard, EventBus],
+  inject: [Config, AuthGuard, EventBus, AuthSessionService],
 };

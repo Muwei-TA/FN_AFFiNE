@@ -4,7 +4,9 @@ import {
   acceptInviteByInviteIdMutation,
   approveWorkspaceTeamMemberMutation,
   createInviteLinkMutation,
+  DocRole,
   getWorkspaceQuery,
+  grantDocUserRolesMutation,
   inviteByEmailsMutation,
   listNotificationsQuery,
   refreshMemberInvitationMutation,
@@ -16,8 +18,10 @@ import { PrismaClient } from '@prisma/client';
 import Sinon from 'sinon';
 import supertest from 'supertest';
 
+import { ConfigModule } from '../../../base/config';
 import { Mailer } from '../../../core/mail';
 import { MailSender } from '../../../core/mail/sender';
+import { PermissionService } from '../../../core/permission';
 import { WorkspaceService } from '../../../core/workspaces/service';
 import { DeploymentType } from '../../../env';
 import { Mockers, MockMailer } from '../../mocks';
@@ -35,6 +39,11 @@ e2e.serial(
       Object.assign(env, { DEPLOYMENT_TYPE: previous });
     });
     await using nas = await createApp({
+      imports: [
+        ConfigModule.override({
+          redis: { ioredis: { keyPrefix: 'nas-invites:' } },
+        }),
+      ],
       tapModule(module) {
         module.overrideProvider(Mailer).useValue(mailer);
         module.overrideProvider(MailSender).useValue({ configured: false });
@@ -179,6 +188,29 @@ e2e.serial(
       variables: { workspaceId: other.id, emails: [email] },
     });
     const otherId = otherInvitation.inviteMembers[0].inviteId!;
+    const { id: docId } = await nas.create(Mockers.DocSnapshot, {
+      workspaceId: other.id,
+      user: otherOwner,
+    });
+    await nas.gql({
+      query: grantDocUserRolesMutation,
+      variables: {
+        input: {
+          workspaceId: other.id,
+          docId,
+          userIds: [invite.inviteeUserId!],
+          role: DocRole.Reader,
+        },
+      },
+    });
+    const canReadOtherDoc = () =>
+      nas.get(PermissionService).canDoc({
+        workspaceId: other.id,
+        docId,
+        userId: invite.inviteeUserId!,
+        action: 'Doc.Read',
+      });
+    t.true(await canReadOtherDoc());
     const service = nas.get(WorkspaceService);
     await service.sendInvitationNotification(otherOwner.id, otherId);
     const inbox = {
@@ -220,7 +252,20 @@ e2e.serial(
       .expect(200);
     t.is(joinResponse.body.status, 'accepted');
     t.is(joinResponse.body.user.id, invite.inviteeUserId);
-    t.true(joinResponse.body.user.emailVerified);
+    t.false(await canReadOtherDoc());
+    await nas.GET(`/api/workspaces/${other.id}/docs/${docId}`).expect(403);
+    t.false(joinResponse.body.user.emailVerified);
+    t.is(
+      await db.docGrant.count({
+        where: {
+          workspaceId: other.id,
+          docId,
+          principalType: 'user',
+          principalId: invite.inviteeUserId!,
+        },
+      }),
+      0
+    );
     const { currentUser } = await nas.gql({
       query: listNotificationsQuery,
       variables: { pagination: { first: 10 } },
@@ -302,6 +347,7 @@ e2e.serial(
       .send(signup(linkId, `${marker}@example.com`))
       .expect(200);
     t.is(generic.body.status, 'under_review');
+    t.false(generic.body.user.emailVerified);
     t.is(
       (await nas.models.workspaceUser.get(workspace.id, generic.body.user.id))
         ?.status,
@@ -344,6 +390,46 @@ e2e.serial(
     } finally {
       revokeAfterLookup.restore();
     }
+    const lateMember = await nas.create(Mockers.User);
+    for (const user of [lateMember, existing]) {
+      await nas.login(owner);
+      const fresh = await nas.gql({
+        query: createInviteLinkMutation,
+        variables: {
+          workspaceId: workspace.id,
+          expireTime: WorkspaceInviteLinkExpireTime.OneDay,
+        },
+      });
+      const freshId = new URL(fresh.createInviteLink.link).pathname
+        .split('/')
+        .at(-1)!;
+      // Revoke between the resolver lookup and native admission, on the same row lock as the mutation.
+      const inFlight = Sinon.stub(service, 'getInviteLinkById').callsFake(
+        async id => {
+          const resolved = await lookup(id);
+          t.is(resolved?.keyPrefix, 'nas-invites:');
+          t.true(await service.revokeInviteLink(workspace.id));
+          return resolved;
+        }
+      );
+      try {
+        await nas.login(user);
+        await t.throwsAsync(
+          nas.gql({
+            query: acceptInviteByInviteIdMutation,
+            variables: { workspaceId: workspace.id, inviteId: freshId },
+          }),
+          { message: 'Invalid invitation provided.' }
+        );
+      } finally {
+        inFlight.restore();
+      }
+    }
+    t.falsy(await nas.models.workspaceUser.get(workspace.id, lateMember.id));
+    t.is(
+      (await nas.models.workspaceUser.get(workspace.id, existing.id))?.status,
+      'Pending'
+    );
     nas.clearAuth();
     t.deepEqual(
       (await nas.GET(`/api/auth/invite/${linkId}`).expect(200)).body,

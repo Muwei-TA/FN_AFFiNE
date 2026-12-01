@@ -31,17 +31,7 @@ impl BackendRuntime {
       .map_err(|error| to_napi_error(RuntimeError::json("decode auth session command", error)))?;
     let pool = self.pool().await.map_err(to_napi_error)?;
     let config = self.config().map_err(to_napi_error)?;
-    let workspace_id = match &command {
-      AuthSessionCommand::CompleteInvitePasswordSignup { invitation, .. } => {
-        Some(invitation.workspace_id().to_string())
-      }
-      _ => None,
-    };
-    let result = dispatch(&pool, &config, command).await.map_err(to_napi_error)?;
-    if let Some(workspace_id) = workspace_id {
-      super::strict_quota::invalidate_seat_usage(self, &workspace_id).await;
-    }
-    Ok(result)
+    dispatch(self, &pool, &config, command).await.map_err(to_napi_error)
   }
 
   #[napi]
@@ -58,11 +48,13 @@ impl BackendRuntime {
 }
 
 async fn dispatch(
+  runtime: &BackendRuntime,
   pool: &sqlx::PgPool,
   config: &super::BackendRuntimeConfig,
   command: AuthSessionCommand,
 ) -> RuntimeResult<Value> {
   match command {
+    AuthSessionCommand::ActiveSocketSessions { ids } => principal::active_socket_sessions(pool, ids).await,
     AuthSessionCommand::InitializeKeyring => keyring::initialize(pool, config).await.and_then(json_value),
     AuthSessionCommand::Exchange {
       code,
@@ -156,9 +148,23 @@ async fn dispatch(
       password,
       invitation,
       issue,
-    } => invite_signup::complete(pool, config, &email, &name, &password, invitation, issue)
-      .await
-      .and_then(json_value),
+    } => {
+      let workspace_id = invitation.workspace_id().to_owned();
+      let (result, changed_workspaces) =
+        invite_signup::complete(pool, config, &email, &name, &password, invitation, issue).await?;
+      super::strict_quota::invalidate_seat_usage(runtime, &workspace_id).await;
+      for workspace_id in changed_workspaces {
+        runtime
+          .publish_invalidation(
+            affine_core::invalidation::InvalidationHintV1::WorkspaceInventoryChanged {
+              workspace_id,
+              doc_id: None,
+            },
+          )
+          .await;
+      }
+      json_value(result)
+    }
     AuthSessionCommand::LoginPreflight { email } => methods::login_preflight(pool, config, &email)
       .await
       .and_then(json_value),

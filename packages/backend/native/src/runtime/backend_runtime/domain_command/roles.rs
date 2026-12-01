@@ -118,6 +118,7 @@ pub(super) async fn transition_doc(
   target_user_id: String,
   new_role: Option<String>,
 ) -> RuntimeResult<Value> {
+  lock_placeholder_grantees(transaction, std::slice::from_ref(&target_user_id)).await?;
   super::lock_workspace(transaction, &workspace_id).await?;
   let new_role = match new_role.as_deref() {
     Some(role) => Some(
@@ -249,6 +250,7 @@ pub(super) async fn grant_docs(
   let mut target_user_ids = target_user_ids;
   target_user_ids.sort();
   target_user_ids.dedup();
+  lock_placeholder_grantees(transaction, &target_user_ids).await?;
   let located = load_doc_roles(transaction, &workspace_id, &doc_id, &target_user_ids, false).await?;
   let command = DomainCommand::GrantDocRoles {
     doc_id: doc_id.clone(),
@@ -397,6 +399,22 @@ async fn load_workspace_target(
     .map_err(|error| RuntimeError::database("load workspace invitation role target", error))?
     .map(|role| parse_workspace_role(&role).map(WorkspaceRoleTarget::Invitation))
     .transpose()
+}
+
+// Serialize grants to an unclaimed identity with the signup transaction's user lock.
+async fn lock_placeholder_grantees(tx: &mut Transaction<'_, Postgres>, ids: &[String]) -> RuntimeResult<()> {
+  let registered = sqlx::query_scalar::<_, bool>(
+    r#"WITH placeholders AS MATERIALIZED (SELECT id FROM users WHERE id=ANY($1) AND NOT registered)
+       SELECT u.registered FROM users u JOIN placeholders p ON p.id=u.id ORDER BY u.id FOR SHARE OF u"#,
+  )
+  .bind(ids)
+  .fetch_all(&mut **tx)
+  .await
+  .map_err(|error| RuntimeError::database("lock placeholder doc grantees", error))?;
+  if registered.contains(&true) {
+    return Err(RuntimeError::invalid_input("doc_role_targets_changed"));
+  }
+  Ok(())
 }
 
 async fn load_doc_roles(

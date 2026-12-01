@@ -52,6 +52,7 @@ type SignupInvitation =
     }
   | {
       kind: 'link';
+      keyPrefix: string;
       inviteId: string;
       workspaceId: string;
       inviterUserId: string;

@@ -18,6 +18,7 @@ mod entitlement;
 mod gate;
 mod housekeeping;
 mod invalidation;
+mod invite_link;
 mod legacy_workspace;
 mod lifecycle;
 mod payment;

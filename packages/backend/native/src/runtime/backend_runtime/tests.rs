@@ -2425,6 +2425,7 @@ async fn strict_seat_reservation_serializes_last_seats() {
   assert!(
     runtime
       .activate_workspace_seat_v1(types::RuntimeSeatActivationInput {
+        link: None,
         workspace_id: workspace_id.to_string(),
         actor_user_id: self_invitation.user_id.clone(),
         target_user_id: self_invitation.user_id.clone(),
@@ -2444,6 +2445,7 @@ async fn strict_seat_reservation_serializes_last_seats() {
   assert!(
     runtime
       .activate_workspace_seat_v1(types::RuntimeSeatActivationInput {
+        link: None,
         workspace_id: workspace_id.to_string(),
         actor_user_id: user_id.to_string(),
         target_user_id: managed_invitation.user_id.clone(),
@@ -2463,6 +2465,7 @@ async fn strict_seat_reservation_serializes_last_seats() {
   assert!(
     runtime
       .activate_workspace_seat_v1(types::RuntimeSeatActivationInput {
+        link: None,
         workspace_id: workspace_id.to_string(),
         actor_user_id: user_id.to_string(),
         target_user_id: managed_invitation.user_id.clone(),
@@ -2504,6 +2507,7 @@ async fn strict_seat_reservation_serializes_last_seats() {
   assert!(
     runtime
       .activate_workspace_seat_v1(types::RuntimeSeatActivationInput {
+        link: None,
         workspace_id: workspace_id.to_string(),
         actor_user_id: user_id.to_string(),
         target_user_id: managed_invitation.user_id.clone(),
@@ -2536,6 +2540,7 @@ async fn strict_seat_reservation_serializes_last_seats() {
   assert!(
     runtime
       .activate_workspace_seat_v1(types::RuntimeSeatActivationInput {
+        link: None,
         workspace_id: workspace_id.to_string(),
         actor_user_id: user_id.to_string(),
         target_user_id: managed_invitation.user_id.clone(),
@@ -2619,11 +2624,13 @@ async fn strict_seat_crossed_owner_target_locks_do_not_deadlock() {
   let result = tokio::time::timeout(std::time::Duration::from_secs(2), async {
     tokio::join!(
       runtime.reserve_workspace_review_seat_v1(types::RuntimeSeatReviewInput {
+        link: None,
         workspace_id: workspace_a.to_string(),
         target_user_id: user_b.to_string(),
         inviter_user_id: user_a.to_string(),
       }),
       runtime.reserve_workspace_review_seat_v1(types::RuntimeSeatReviewInput {
+        link: None,
         workspace_id: workspace_b.to_string(),
         target_user_id: user_a.to_string(),
         inviter_user_id: user_b.to_string(),
@@ -3027,7 +3034,7 @@ async fn self_hosted_email_invitation_expires_refreshes_and_is_consumed_by_signu
     other => panic!("expected exactly one successful signup, got {other:?}"),
   };
   assert_eq!(result["user"]["id"], reservation.user_id);
-  assert_eq!(result["user"]["emailVerified"], true);
+  assert_eq!(result["user"]["emailVerified"], false);
   assert_eq!(result["user"]["hasPassword"], true);
   assert!(result["sessionId"].is_string());
   assert!(
@@ -3058,7 +3065,7 @@ async fn self_hosted_email_invitation_expires_refreshes_and_is_consumed_by_signu
   let mut redis = redis::Client::open(redis_url)?
     .get_multiplexed_async_connection()
     .await?;
-  let key = format!("workspace:inviteLink:{workspace_id}");
+  let key = format!("tenant:workspace:inviteLink:{workspace_id}");
   let _: () = redis::cmd("SET")
     .arg(&key)
     .arg(serde_json::json!({"inviteId": &marker}).to_string())
@@ -3070,7 +3077,7 @@ async fn self_hosted_email_invitation_expires_refreshes_and_is_consumed_by_signu
     .execute_auth_session_command_v1(serde_json::json!({
       "action": "complete_invite_password_signup",
       "email": &link_email, "name": "Join requester", "password": "password for link test",
-      "invitation": { "kind": "link", "inviteId": &marker, "workspaceId": &workspace_id, "inviterUserId": &owner },
+      "invitation": { "kind": "link", "inviteId": &marker, "workspaceId": &workspace_id, "inviterUserId": &owner, "keyPrefix": "tenant:" },
       "issue": { "type": "cookie" },
     }))
     .await?;
@@ -3089,7 +3096,7 @@ async fn self_hosted_email_invitation_expires_refreshes_and_is_consumed_by_signu
     .execute_auth_session_command_v1(serde_json::json!({
       "action": "complete_invite_password_signup", "email": &denied_email,
       "name": "Revoked link", "password": "password for link test",
-      "invitation": { "kind": "link", "inviteId": &marker, "workspaceId": &workspace_id, "inviterUserId": &owner },
+      "invitation": { "kind": "link", "inviteId": &marker, "workspaceId": &workspace_id, "inviterUserId": &owner, "keyPrefix": "tenant:" },
       "issue": { "type": "cookie" },
     }))
     .await

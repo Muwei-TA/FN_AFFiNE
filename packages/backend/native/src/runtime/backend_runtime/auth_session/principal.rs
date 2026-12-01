@@ -35,6 +35,22 @@ pub(super) async fn resolve(
   }
 }
 
+/// Inspect already authenticated socket principals without refreshing cookies or replaying short-lived JWTs.
+pub(super) async fn active_socket_sessions(pool: &PgPool, ids: Vec<String>) -> RuntimeResult<serde_json::Value> {
+  let rows = sqlx::query_scalar::<_, serde_json::Value>(
+    r#"SELECT jsonb_build_object('id',s.id,'authEpoch',u.auth_epoch,'authSessionId',a.id)
+       FROM user_sessions s JOIN users u ON u.id=s.user_id
+       LEFT JOIN auth_sessions a ON a.user_session_id=s.id AND a.revoked_at IS NULL
+         AND a.idle_expires_at>now() AND a.absolute_expires_at>now()
+       WHERE s.id=ANY($1) AND NOT u.disabled AND (s.expires_at IS NULL OR s.expires_at>now())"#,
+  )
+  .bind(ids)
+  .fetch_all(pool)
+  .await
+  .map_err(|error| RuntimeError::database("revalidate socket sessions", error))?;
+  Ok(serde_json::Value::Array(rows))
+}
+
 async fn access_token(
   pool: &PgPool,
   config: &super::super::BackendRuntimeConfig,
@@ -105,7 +121,7 @@ async fn access_token(
     user_session_expires_at: row.expires_at,
   }) {
     SessionState::Active => Ok(PrincipalResult::Valid {
-      principal: Box::new(row.into_principal(Some(auth_session_id))),
+      principal: Box::new(row.into_principal(Some(auth_session_id), user.auth_epoch)),
       refreshed_expires_at: None,
     }),
     SessionState::Expired => Ok(PrincipalResult::AuthSessionExpired),
@@ -185,7 +201,7 @@ async fn cookie(
     .await
     .map_err(|error| RuntimeError::database("commit cookie principal", error))?;
   Ok(PrincipalResult::Valid {
-    principal: Box::new(row.into_principal(None)),
+    principal: Box::new(row.into_principal(None, user.auth_epoch)),
     refreshed_expires_at,
   })
 }
@@ -212,8 +228,9 @@ struct PrincipalRow {
 }
 
 impl PrincipalRow {
-  fn into_principal(self, auth_session_id: Option<String>) -> Principal {
+  fn into_principal(self, auth_session_id: Option<String>, auth_epoch: i32) -> Principal {
     Principal {
+      auth_epoch,
       id: self.id,
       session_id: self.session_id,
       user_id: self.user_id.clone(),

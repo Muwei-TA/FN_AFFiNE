@@ -29,6 +29,12 @@ import {
 } from './def';
 import { EventHandlerScanner } from './scanner';
 
+declare global {
+  interface Events {
+    'eventbus.subscription.ready': Record<string, never>;
+  }
+}
+
 export const EVENTBUS_REDIS_CHANNEL = 'affine:eventbus:v1';
 const EVENT_ORIGIN_CHANNEL_CLS_KEY = 'event:originChannel';
 const SEEN_EVENT_ID_CAPACITY = 4096;
@@ -199,17 +205,23 @@ export class EventBus
         );
       }
       const subscriber = this.redisSub;
-      const subscribe = () => {
+      const subscribe = (onReady = false) => {
         // Keep startup independent of ioredis's unbounded offline command queue.
-        void subscriber.subscribe(EVENTBUS_REDIS_CHANNEL).catch(err => {
-          this.logger.warn(
-            `Failed to subscribe to ${EVENTBUS_REDIS_CHANNEL}: ${err instanceof Error ? err.message : String(err)}`
-          );
-        });
+        void subscriber
+          .subscribe(EVENTBUS_REDIS_CHANNEL)
+          .then(() => {
+            if (onReady && this.redisSub === subscriber)
+              this.emit('eventbus.subscription.ready', {});
+          })
+          .catch(err => {
+            this.logger.warn(
+              `Failed to subscribe to ${EVENTBUS_REDIS_CHANNEL}: ${err instanceof Error ? err.message : String(err)}`
+            );
+          });
       };
       // First subscribe initiates lazy connections; ready also restores a failed
       // subscription after reconnect. Redis SUBSCRIBE is idempotent.
-      subscriber.on('ready', subscribe);
+      subscriber.on('ready', () => subscribe(true));
       subscribe();
     }
   }

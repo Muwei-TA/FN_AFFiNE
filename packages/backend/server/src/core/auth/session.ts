@@ -63,6 +63,7 @@ export const Session = createParamDecorator(
 );
 
 export type Session = UserSession & {
+  authEpoch: number;
   user: CurrentUser;
 };
 

@@ -1,12 +1,10 @@
-import type { UserSession } from '@prisma/client';
-
 import type { BackendRuntimeProvider } from '../backend-runtime';
-import type { CurrentUser } from './session';
+import type { Session } from './session';
 
 export type CookiePrincipalResult =
   | {
       status: 'valid';
-      principal: UserSession & { user: CurrentUser };
+      principal: Session;
       refreshedExpiresAt?: Date;
     }
   | {
@@ -24,10 +22,9 @@ export async function resolveCookiePrincipal(
   refresh: boolean,
   refreshClientVersion?: string
 ): Promise<CookiePrincipalResult> {
-  type EncodedSession = Omit<UserSession, 'createdAt' | 'expiresAt'> & {
+  type EncodedSession = Omit<Session, 'createdAt' | 'expiresAt'> & {
     createdAt: string;
     expiresAt?: string;
-    user: CurrentUser;
   };
   type Result =
     | {

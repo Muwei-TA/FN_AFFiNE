@@ -1,4 +1,9 @@
 import type {
+  RuntimeSeatActivationInput,
+  RuntimeSeatReviewInput,
+} from '@affine/server-native';
+
+import type {
   AuthorizePermissionInputV1,
   BackendRuntime,
   DomainCommandInputV1,
@@ -229,23 +234,13 @@ export type RuntimeQuotaMethods = RuntimeInstance & {
     limit: number
   ): Promise<number>;
   cleanupExpiredStorageReservationsV1(limit: number): Promise<number>;
-  activateWorkspaceSeatV1(input: {
-    workspaceId: string;
-    actorUserId: string;
-    targetUserId: string;
-    requireManagePermission: boolean;
-    invitationId?: string;
-  }): Promise<boolean>;
+  activateWorkspaceSeatV1(input: RuntimeSeatActivationInput): Promise<boolean>;
   refreshWorkspaceInvitationV1(
     workspaceId: string,
     actorUserId: string,
     userId: string
   ): Promise<RuntimeSeatReservationDecision['reservations'][number]>;
-  reserveWorkspaceReviewSeatV1(input: {
-    workspaceId: string;
-    targetUserId: string;
-    inviterUserId: string;
-  }): Promise<boolean>;
+  reserveWorkspaceReviewSeatV1(input: RuntimeSeatReviewInput): Promise<boolean>;
   reserveWorkspaceSeatsV1(input: {
     workspaceId: string;
     actorUserId: string;

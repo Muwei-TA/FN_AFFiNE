@@ -1568,7 +1568,13 @@ export interface RuntimeSearchRequest {
   options: SearchOptions
 }
 
+export interface RuntimeInviteLink {
+  inviteId: string
+  keyPrefix?: string
+}
+
 export interface RuntimeSeatActivationInput {
+  link?: RuntimeInviteLink
   workspaceId: string
   actorUserId: string
   targetUserId: string
@@ -1602,6 +1608,7 @@ export interface RuntimeSeatReservationTarget {
 }
 
 export interface RuntimeSeatReviewInput {
+  link?: RuntimeInviteLink
   workspaceId: string
   targetUserId: string
   inviterUserId: string

@@ -21,7 +21,7 @@ pub(super) async fn complete(
   password: &str,
   invitation: SignupInvitation,
   issue: SessionIssueInput,
-) -> RuntimeResult<InviteSignupResult> {
+) -> RuntimeResult<(InviteSignupResult, Vec<String>)> {
   if config.deployment != Deployment::SelfHosted {
     return Err(RuntimeError::invalid_state("sign_up_forbidden"));
   }
@@ -76,6 +76,7 @@ pub(super) async fn complete(
         config.deployment,
         owner_id,
         &RuntimeSeatActivationInput {
+          link: None,
           workspace_id: workspace_id.clone(),
           actor_user_id: user_id.clone(),
           target_user_id: user_id.clone(),
@@ -100,6 +101,7 @@ pub(super) async fn complete(
         config.deployment,
         owner_id,
         &RuntimeSeatReviewInput {
+          link: None,
           workspace_id,
           target_user_id: user_id.clone(),
           inviter_user_id,
@@ -110,6 +112,7 @@ pub(super) async fn complete(
     }
   };
   let now = decision_time(&mut tx).await?;
+  let mut changed_workspaces = Vec::new();
   if !created {
     // The user lock also serializes seat reservations for this placeholder.
     sqlx::query(
@@ -127,50 +130,35 @@ pub(super) async fn complete(
       .execute(&mut *tx)
       .await
       .map_err(|error| RuntimeError::database("remove other placeholder invitations from inbox", error))?;
+    // The doc_grants DELETE trigger advances the affected workspaces' sync permission generation.
+    changed_workspaces = sqlx::query_scalar(
+      r#"WITH removed AS (
+           DELETE FROM doc_grants WHERE principal_type='user' AND principal_id=$1 AND workspace_id<>$2 RETURNING workspace_id
+         ) SELECT DISTINCT workspace_id FROM removed"#,
+    )
+    .bind(&user_id)
+    .bind(invitation.workspace_id())
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(|error| RuntimeError::database("remove other placeholder doc grants", error))?;
     security::apply_locked(&mut tx, &user_id, "invite_signup", Some(&password_hash), None, now).await?;
   }
-  sqlx::query("UPDATE users SET name=$2,password=$3,registered=true,email_verified=$4 WHERE id=$1")
+  sqlx::query("UPDATE users SET name=$2,password=$3,registered=true,email_verified=NULL WHERE id=$1")
     .bind(&user_id)
     .bind(name)
     .bind(&password_hash)
-    .bind(now)
     .execute(&mut *tx)
     .await
     .map_err(|error| RuntimeError::database("complete invite signup user", error))?;
   let user = lock_user(&mut tx, &user_id).await?;
   let login = issuance::issue(&mut tx, config, &user_id, &user, issue, now, Some(created)).await?;
-  if let SignupInvitation::Link {
-    workspace_id,
-    invite_id,
-    ..
-  } = &invitation
-  {
+  if let SignupInvitation::Link { workspace_id, link, .. } = &invitation {
     // The revoker takes the same workspace row lock before deleting the Redis key.
     // Check just before commit so expiry or rotation during signup also rolls it back.
-    require_current_link(config, workspace_id, invite_id).await?;
+    super::super::invite_link::require_current_link(config, workspace_id, link).await?;
   }
   tx.commit()
     .await
     .map_err(|error| RuntimeError::database("commit invite signup", error))?;
-  Ok(InviteSignupResult { login, invitation_id })
-}
-
-async fn require_current_link(config: &BackendRuntimeConfig, workspace_id: &str, invite_id: &str) -> RuntimeResult<()> {
-  let unavailable = || RuntimeError::invalid_state("invite_link_store_unavailable");
-  let client = redis::Client::open(config.redis.url.as_deref().ok_or_else(unavailable)?).map_err(|_| unavailable())?;
-  let value: Option<String> = tokio::time::timeout(std::time::Duration::from_secs(2), async {
-    let mut connection = client.get_multiplexed_async_connection().await?;
-    redis::cmd("GET")
-      .arg(format!("workspace:inviteLink:{workspace_id}"))
-      .query_async(&mut connection)
-      .await
-  })
-  .await
-  .map_err(|_| unavailable())?
-  .map_err(|_: redis::RedisError| unavailable())?;
-  let current = value.and_then(|value| serde_json::from_str::<serde_json::Value>(&value).ok());
-  if current.as_ref().and_then(|v| v["inviteId"].as_str()) != Some(invite_id) {
-    return Err(RuntimeError::invalid_state("workspace_invitation_invalid"));
-  }
-  Ok(())
+  Ok((InviteSignupResult { login, invitation_id }, changed_workspaces))
 }
