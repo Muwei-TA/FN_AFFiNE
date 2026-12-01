@@ -69,14 +69,14 @@ pub(super) async fn complete(
   }
 
   // Complete membership admission, account registration and session issuance in one transaction.
-  let invitation_id = match invitation {
+  let invitation_id = match &invitation {
     SignupInvitation::Email { invite_id, .. } => {
       activate_seat(
         &mut tx,
         config.deployment,
         owner_id,
         &RuntimeSeatActivationInput {
-          workspace_id,
+          workspace_id: workspace_id.clone(),
           actor_user_id: user_id.clone(),
           target_user_id: user_id.clone(),
           require_manage_permission: false,
@@ -86,7 +86,7 @@ pub(super) async fn complete(
         Some(&email),
       )
       .await?;
-      invite_id
+      invite_id.clone()
     }
     SignupInvitation::Link { inviter_user_id, .. } => {
       let inviter_user_id = sqlx::query_scalar("SELECT id FROM users WHERE id=$1")
@@ -111,6 +111,22 @@ pub(super) async fn complete(
   };
   let now = decision_time(&mut tx).await?;
   if !created {
+    // The user lock also serializes seat reservations for this placeholder.
+    sqlx::query(
+      "UPDATE workspace_invitations SET status='revoked',updated_at=clock_timestamp() \
+       WHERE invitee_user_id=$1 AND workspace_id<>$2 AND status IN ('pending','waiting_review','waiting_seat')",
+    )
+    .bind(&user_id)
+    .bind(invitation.workspace_id())
+    .execute(&mut *tx)
+    .await
+    .map_err(|error| RuntimeError::database("revoke other placeholder invitations", error))?;
+    sqlx::query("DELETE FROM notifications WHERE user_id=$1 AND type='Invitation' AND body->>'workspaceId'<>$2")
+      .bind(&user_id)
+      .bind(invitation.workspace_id())
+      .execute(&mut *tx)
+      .await
+      .map_err(|error| RuntimeError::database("remove other placeholder invitations from inbox", error))?;
     security::apply_locked(&mut tx, &user_id, "invite_signup", Some(&password_hash), None, now).await?;
   }
   sqlx::query("UPDATE users SET name=$2,password=$3,registered=true,email_verified=$4 WHERE id=$1")
@@ -123,8 +139,38 @@ pub(super) async fn complete(
     .map_err(|error| RuntimeError::database("complete invite signup user", error))?;
   let user = lock_user(&mut tx, &user_id).await?;
   let login = issuance::issue(&mut tx, config, &user_id, &user, issue, now, Some(created)).await?;
+  if let SignupInvitation::Link {
+    workspace_id,
+    invite_id,
+    ..
+  } = &invitation
+  {
+    // The revoker takes the same workspace row lock before deleting the Redis key.
+    // Check just before commit so expiry or rotation during signup also rolls it back.
+    require_current_link(config, workspace_id, invite_id).await?;
+  }
   tx.commit()
     .await
     .map_err(|error| RuntimeError::database("commit invite signup", error))?;
   Ok(InviteSignupResult { login, invitation_id })
+}
+
+async fn require_current_link(config: &BackendRuntimeConfig, workspace_id: &str, invite_id: &str) -> RuntimeResult<()> {
+  let unavailable = || RuntimeError::invalid_state("invite_link_store_unavailable");
+  let client = redis::Client::open(config.redis.url.as_deref().ok_or_else(unavailable)?).map_err(|_| unavailable())?;
+  let value: Option<String> = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+    let mut connection = client.get_multiplexed_async_connection().await?;
+    redis::cmd("GET")
+      .arg(format!("workspace:inviteLink:{workspace_id}"))
+      .query_async(&mut connection)
+      .await
+  })
+  .await
+  .map_err(|_| unavailable())?
+  .map_err(|_: redis::RedisError| unavailable())?;
+  let current = value.and_then(|value| serde_json::from_str::<serde_json::Value>(&value).ok());
+  if current.as_ref().and_then(|v| v["inviteId"].as_str()) != Some(invite_id) {
+    return Err(RuntimeError::invalid_state("workspace_invitation_invalid"));
+  }
+  Ok(())
 }

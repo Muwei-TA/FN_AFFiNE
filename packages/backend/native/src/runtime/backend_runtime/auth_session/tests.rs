@@ -18,6 +18,36 @@ use crate::runtime::{
   config::{CopilotRuntimeConfig, SearchRuntimeConfig},
 };
 
+#[test]
+fn oauth_signup_policy_distinguishes_an_invited_placeholder_from_a_registered_user() {
+  use affine_core::auth::{LoginMethodFacts, login_methods};
+  let placeholder = LoginMethodFacts {
+    identity_count: 1,
+    registered: false,
+    disabled: false,
+    has_password: false,
+    allow_signup: true,
+    allow_signup_for_oauth: false,
+    email_domain_allowed: true,
+    oauth_available: true,
+  };
+  assert!(!login_methods(placeholder).oauth);
+  assert!(
+    login_methods(LoginMethodFacts {
+      registered: true,
+      ..placeholder
+    })
+    .oauth
+  );
+  assert!(
+    login_methods(LoginMethodFacts {
+      allow_signup_for_oauth: true,
+      ..placeholder
+    })
+    .oauth
+  );
+}
+
 async fn pool() -> Option<PgPool> {
   let database_url = std::env::var("DATABASE_URL").ok()?;
   Some(
@@ -1365,6 +1395,46 @@ async fn session_kernel_serializes_refresh_replay_revocation_and_key_rotation() 
   let oauth_namespace =
     oauth_http::provider_namespace("google", config.auth.oauth.providers.get("google").unwrap(), None);
   config.auth.allow_signup_for_oauth = false;
+  let placeholder_id = format!("oauth-placeholder-{marker}");
+  let placeholder_email = format!("{placeholder_id}@example.invalid");
+  sqlx::query("INSERT INTO users(id,name,email,registered) VALUES($1,'Placeholder',$2,false)")
+    .bind(&placeholder_id)
+    .bind(&placeholder_email)
+    .execute(&pool)
+    .await
+    .unwrap();
+  let denied = oauth::bind_and_issue(
+    &pool,
+    &config,
+    &oauth_state,
+    &oauth_namespace,
+    oauth_http::OAuthAccount {
+      subject: placeholder_id.clone(),
+      email: placeholder_email,
+      name: None,
+      avatar_url: None,
+    },
+    SessionIssueInput::Cookie {
+      session_id: None,
+      client_version: None,
+    },
+  )
+  .await;
+  assert!(denied.is_err());
+  let untouched: bool = sqlx::query_scalar(
+    "SELECT NOT registered AND NOT EXISTS(SELECT 1 FROM user_connected_accounts WHERE user_id=$1)
+       AND NOT EXISTS(SELECT 1 FROM user_sessions WHERE user_id=$1) FROM users WHERE id=$1",
+  )
+  .bind(&placeholder_id)
+  .fetch_one(&pool)
+  .await
+  .unwrap();
+  assert!(untouched);
+  sqlx::query("DELETE FROM users WHERE id=$1")
+    .bind(placeholder_id)
+    .execute(&pool)
+    .await
+    .unwrap();
   let existing_oauth = oauth::bind_and_issue(
     &pool,
     &config,

@@ -418,12 +418,7 @@ export class WorkspaceMemberResolver {
       .workspace(workspaceId)
       .assert('Workspace.Users.Manage');
 
-    const cacheId = `workspace:inviteLink:${workspaceId}`;
-    const invite = await this.cache.get<{ inviteId: string }>(cacheId);
-    const deleted = await this.cache.delete(cacheId);
-    if (invite?.inviteId) {
-      await this.cache.delete(`workspace:inviteLinkId:${invite.inviteId}`);
-    }
+    const deleted = await this.workspaceService.revokeInviteLink(workspaceId);
     this.event.emit('workspace.invite_link.revoked', { workspaceId });
     return deleted;
   }

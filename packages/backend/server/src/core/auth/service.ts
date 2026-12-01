@@ -39,6 +39,12 @@ import {
 import type { CurrentUser } from './session';
 import type { NativeLoginResult, SessionIssueInput } from './session-issuer';
 
+declare global {
+  interface Events {
+    'auth.password.changed': { userId: string };
+  }
+}
+
 export function sessionUser(
   user: Pick<
     User,
@@ -169,13 +175,16 @@ export class AuthService implements OnApplicationBootstrap {
       this.config.auth.passwordRequirements
     );
     try {
-      return await this.rt.executeAuthSessionCommandV1<NativeLoginResult>({
-        action: 'change_password_with_current',
-        userId: user.id,
-        currentPassword,
-        newPassword,
-        issue,
-      });
+      const login =
+        await this.rt.executeAuthSessionCommandV1<NativeLoginResult>({
+          action: 'change_password_with_current',
+          userId: user.id,
+          currentPassword,
+          newPassword,
+          issue,
+        });
+      await this.notifyPasswordChanged(user.id);
+      return login;
     } catch (error) {
       switch (backendRuntimeErrorCode(error)) {
         case 'wrong_sign_in_method':
@@ -185,6 +194,11 @@ export class AuthService implements OnApplicationBootstrap {
       }
       throw error;
     }
+  }
+
+  private async notifyPasswordChanged(userId: string) {
+    this.event.broadcast('auth.password.changed', { userId });
+    await this.event.emitAsync('auth.password.changed', { userId });
   }
 
   async issueUser(userId: string, issue: SessionIssueInput) {
@@ -365,6 +379,7 @@ export class AuthService implements OnApplicationBootstrap {
       token,
       password,
     });
+    await this.notifyPasswordChanged(userId);
     const user = await this.models.user.get(userId, { withDisabled: true });
     if (user) this.event.emitDetached('user.updated', user);
     return result;

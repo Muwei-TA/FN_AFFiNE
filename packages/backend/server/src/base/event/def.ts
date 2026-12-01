@@ -28,6 +28,7 @@ const EVENT_DEFINITIONS = {
   'copilot.delegated.tool.responded': { broadcast: true },
   'realtime.connection.disconnected': { broadcast: true },
   'realtime.topic.changed': { broadcast: true },
+  'auth.password.changed': { broadcast: true },
   'sync.permissions.changed': { broadcast: true },
   'sync.doc.updates.pushed': { broadcast: true },
   'sync.awareness.collect': { broadcast: true },

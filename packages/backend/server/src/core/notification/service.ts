@@ -230,7 +230,7 @@ export class NotificationService {
     return notification;
   }
 
-  private async sendInvitationEmail(
+  async sendInvitationEmail(
     input: InvitationNotificationCreate,
     notificationId?: string
   ) {

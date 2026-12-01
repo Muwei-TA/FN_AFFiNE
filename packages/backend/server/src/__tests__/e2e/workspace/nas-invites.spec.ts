@@ -4,17 +4,21 @@ import {
   acceptInviteByInviteIdMutation,
   approveWorkspaceTeamMemberMutation,
   createInviteLinkMutation,
+  getWorkspaceQuery,
   inviteByEmailsMutation,
+  listNotificationsQuery,
   refreshMemberInvitationMutation,
   revokeInviteLinkMutation,
   revokeMemberPermissionMutation,
   WorkspaceInviteLinkExpireTime,
 } from '@affine/graphql';
 import { PrismaClient } from '@prisma/client';
+import Sinon from 'sinon';
 import supertest from 'supertest';
 
 import { Mailer } from '../../../core/mail';
 import { MailSender } from '../../../core/mail/sender';
+import { WorkspaceService } from '../../../core/workspaces/service';
 import { DeploymentType } from '../../../env';
 import { Mockers, MockMailer } from '../../mocks';
 import { parseCookies } from '../../utils';
@@ -137,6 +141,18 @@ e2e.serial(
       .POST('/api/auth/sign-up-with-invite')
       .send(signup(revokedId, emails[1]))
       .expect(400);
+    await db.workspaceInvitation.update({
+      where: { id },
+      data: { expiresAt: null },
+    });
+    t.deepEqual((await nas.GET(`/api/auth/invite/${id}`).expect(200)).body, {
+      valid: false,
+      expired: true,
+    });
+    await nas
+      .POST('/api/auth/sign-up-with-invite')
+      .send(signup(id))
+      .expect(400);
     await nas.login(owner);
     const { refreshMemberInvitation: refreshed } = await nas.gql({
       query: refreshMemberInvitationMutation,
@@ -153,6 +169,35 @@ e2e.serial(
     });
     const linkId = new URL(createInviteLink.link).pathname.split('/').at(-1)!;
 
+    const otherOwner = await nas.create(Mockers.User);
+    const other = await nas.create(Mockers.Workspace, {
+      owner: { id: otherOwner.id },
+    });
+    await nas.login(otherOwner);
+    const otherInvitation = await nas.gql({
+      query: inviteByEmailsMutation,
+      variables: { workspaceId: other.id, emails: [email] },
+    });
+    const otherId = otherInvitation.inviteMembers[0].inviteId!;
+    const service = nas.get(WorkspaceService);
+    await service.sendInvitationNotification(otherOwner.id, otherId);
+    const inbox = {
+      userId: invite.inviteeUserId!,
+      type: 'Invitation' as const,
+    };
+    t.is(await db.notification.count({ where: inbox }), 0);
+    // A pre-upgrade installation can already have this unread invitation.
+    await db.notification.create({
+      data: {
+        ...inbox,
+        level: 'Default',
+        body: {
+          workspaceId: other.id,
+          inviteId: otherId,
+          createdByUserId: otherOwner.id,
+        },
+      },
+    });
     nas.clearAuth();
     t.deepEqual((await nas.GET(`/api/auth/invite/${id}`).expect(200)).body, {
       valid: false,
@@ -176,6 +221,34 @@ e2e.serial(
     t.is(joinResponse.body.status, 'accepted');
     t.is(joinResponse.body.user.id, invite.inviteeUserId);
     t.true(joinResponse.body.user.emailVerified);
+    const { currentUser } = await nas.gql({
+      query: listNotificationsQuery,
+      variables: { pagination: { first: 10 } },
+    });
+    t.is(currentUser?.notifications.totalCount, 0);
+    t.is(await db.notification.count({ where: inbox }), 0);
+    t.is(
+      (
+        await db.workspaceInvitation.findUniqueOrThrow({
+          where: { id: otherId },
+        })
+      ).status,
+      'revoked'
+    );
+    await t.throwsAsync(
+      nas.gql({
+        query: acceptInviteByInviteIdMutation,
+        variables: { workspaceId: other.id, inviteId: otherId },
+      }),
+      { message: 'Invalid invitation provided.' }
+    );
+    await t.throwsAsync(
+      nas.gql({ query: getWorkspaceQuery, variables: { id: other.id } }),
+      { message: `You do not have permission to access Space ${other.id}.` }
+    );
+    t.falsy(
+      await nas.models.workspaceUser.getActive(other.id, invite.inviteeUserId!)
+    );
     t.deepEqual((await nas.GET(`/api/auth/invite/${newId}`).expect(200)).body, {
       valid: false,
     });
@@ -246,10 +319,31 @@ e2e.serial(
         generic.body.user.id
       )
     );
-    await nas.gql({
-      query: revokeInviteLinkMutation,
-      variables: { workspaceId: workspace.id },
+    // Revoke after the controller resolved the link, before the native signup commits.
+    const lookup = service.getInviteLinkById.bind(service);
+    const revokeAfterLookup = Sinon.stub(
+      service,
+      'getInviteLinkById'
+    ).callsFake(async id => {
+      const cached = await lookup(id);
+      t.truthy(cached);
+      const revoked = await nas.gql({
+        query: revokeInviteLinkMutation,
+        variables: { workspaceId: workspace.id },
+      });
+      t.true(revoked.revokeInviteLink);
+      return cached;
     });
+    const lateEmail = `late-${marker}@example.com`;
+    try {
+      await nas
+        .POST('/api/auth/sign-up-with-invite')
+        .send(signup(linkId, lateEmail))
+        .expect(400);
+      t.is(await db.user.count({ where: { email: lateEmail } }), 0);
+    } finally {
+      revokeAfterLookup.restore();
+    }
     nas.clearAuth();
     t.deepEqual(
       (await nas.GET(`/api/auth/invite/${linkId}`).expect(200)).body,
@@ -258,6 +352,10 @@ e2e.serial(
     const existingInviteId = inviteMembers.at(-1)?.inviteId;
     if (!existingInviteId)
       throw new Error('Expected an invitation for the existing user');
+    await db.workspaceInvitation.update({
+      where: { id: existingInviteId },
+      data: { expiresAt: null },
+    });
     t.like(
       (await nas.GET(`/api/auth/invite/${existingInviteId}`).expect(200)).body,
       {

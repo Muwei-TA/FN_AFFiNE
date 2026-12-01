@@ -221,6 +221,7 @@ pub(super) enum SignupInvitation {
     invite_id: String,
   },
   Link {
+    invite_id: String,
     workspace_id: String,
     inviter_user_id: String,
   },

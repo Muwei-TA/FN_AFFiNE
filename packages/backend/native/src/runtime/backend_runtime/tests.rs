@@ -2998,6 +2998,17 @@ async fn self_hosted_email_invitation_expires_refreshes_and_is_consumed_by_signu
       .to_string()
       .contains("workspace_invitation_not_found")
   );
+  sqlx::query("UPDATE workspace_invitations SET expires_at=NULL WHERE id=$1")
+    .bind(&reservation.invitation_id)
+    .execute(&pool)
+    .await?;
+  assert!(
+    signup(&reservation.invitation_id)
+      .await
+      .unwrap_err()
+      .to_string()
+      .contains("workspace_invitation_not_found")
+  );
   let refreshed = runtime
     .refresh_workspace_invitation_v1(workspace_id.clone(), owner.clone(), reservation.user_id.clone())
     .await?;
@@ -3043,11 +3054,23 @@ async fn self_hosted_email_invitation_expires_refreshes_and_is_consumed_by_signu
   );
 
   let link_email = format!("{marker}@163.com");
+  let redis_url = std::env::var("REDIS_SERVER_URL").unwrap_or_else(|_| "redis://localhost:6379/".into());
+  let mut redis = redis::Client::open(redis_url)?
+    .get_multiplexed_async_connection()
+    .await?;
+  let key = format!("workspace:inviteLink:{workspace_id}");
+  let _: () = redis::cmd("SET")
+    .arg(&key)
+    .arg(serde_json::json!({"inviteId": &marker}).to_string())
+    .arg("EX")
+    .arg(60)
+    .query_async(&mut redis)
+    .await?;
   let link_result = runtime
     .execute_auth_session_command_v1(serde_json::json!({
       "action": "complete_invite_password_signup",
       "email": &link_email, "name": "Join requester", "password": "password for link test",
-      "invitation": { "kind": "link", "workspaceId": &workspace_id, "inviterUserId": &owner },
+      "invitation": { "kind": "link", "inviteId": &marker, "workspaceId": &workspace_id, "inviterUserId": &owner },
       "issue": { "type": "cookie" },
     }))
     .await?;
@@ -3060,6 +3083,24 @@ async fn self_hosted_email_invitation_expires_refreshes_and_is_consumed_by_signu
     .await?
   );
 
+  let _: () = redis::cmd("DEL").arg(key).query_async(&mut redis).await?;
+  let denied_email = format!("revoked-{marker}@example.invalid");
+  let denied = runtime
+    .execute_auth_session_command_v1(serde_json::json!({
+      "action": "complete_invite_password_signup", "email": &denied_email,
+      "name": "Revoked link", "password": "password for link test",
+      "invitation": { "kind": "link", "inviteId": &marker, "workspaceId": &workspace_id, "inviterUserId": &owner },
+      "issue": { "type": "cookie" },
+    }))
+    .await
+    .unwrap_err();
+  assert!(denied.to_string().contains("workspace_invitation_invalid"));
+  assert!(
+    !sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM users WHERE email=$1)")
+      .bind(denied_email)
+      .fetch_one(&pool)
+      .await?
+  );
   sqlx::query("DELETE FROM workspaces WHERE id=$1")
     .bind(workspace_id)
     .execute(&pool)

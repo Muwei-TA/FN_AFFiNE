@@ -118,6 +118,19 @@ export class WorkspaceService {
     return current?.inviteId === inviteId ? link : null;
   }
 
+  @Transactional()
+  async revokeInviteLink(workspaceId: string) {
+    // Serialize revocation with the native signup transaction's final Redis check.
+    await this.txHost.tx
+      .$queryRaw`SELECT id FROM workspaces WHERE id=${workspaceId} FOR UPDATE`;
+    const link = await this.cache.getAndDelete<{ inviteId: string }>(
+      `workspace:inviteLink:${workspaceId}`
+    );
+    if (!link) return false;
+    await this.cache.delete(`workspace:inviteLinkId:${link.inviteId}`);
+    return true;
+  }
+
   async getInviteInfo(inviteId: string): Promise<InviteInfo> {
     const invite = await this.getInviteLinkById(inviteId);
     if (invite) {
@@ -187,16 +200,26 @@ export class WorkspaceService {
     });
   }
   async sendInvitationNotification(inviterId: string, inviteId: string) {
-    const invite = await this.models.workspaceUser.getById(inviteId);
-    if (!invite) return;
-    await this.notifications.createInvitation({
-      userId: invite.userId,
+    const invite = await this.models.workspaceUser.getEmailInvitation(inviteId);
+    if (
+      !invite?.inviteeUserId ||
+      invite.status !== 'pending' ||
+      (invite.expiresAt && invite.expiresAt <= new Date())
+    )
+      return;
+    const input = {
+      userId: invite.inviteeUserId,
       body: {
         workspaceId: invite.workspaceId,
         createdByUserId: inviterId,
         inviteId,
       },
-    });
+    };
+    if (invite.inviteeUser?.registered === true) {
+      await this.notifications.createInvitation(input);
+    } else {
+      await this.notifications.sendInvitationEmail(input);
+    }
   }
 
   // ================ Team ================

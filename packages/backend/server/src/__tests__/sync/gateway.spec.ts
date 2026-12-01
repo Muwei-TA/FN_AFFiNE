@@ -363,6 +363,84 @@ test('should reject websocket jwt auth after session deletion', async t => {
   }
 });
 
+test('changing a password disconnects both document sessions and rejects their old cookies', async t => {
+  const { user, cookieHeader } = await loginWithCookie(app);
+  app.clearAuth();
+  const second = await app
+    .POST('/api/auth/sign-in')
+    .send({ email: user.email, password: user.password })
+    .expect(200);
+  const cookies = (res: typeof second) =>
+    (res.get('Set-Cookie') ?? []).map(c => c.split(';')[0]).join('; ');
+  const first = createClient(url, cookieHeader);
+  const current = createClient(url, cookies(second));
+  const space = {
+    spaceType: 'userspace',
+    spaceId: user.id,
+    docId: 'preferences',
+  };
+  const batch = {
+    spaces: [space],
+    protocolVersion: 2,
+    clientVersion: '0.27.5',
+  };
+  try {
+    for (const socket of [first, current]) {
+      await waitForConnect(socket);
+      unwrapResponse(t, await emitWithAck(socket, 'space:join-batch', batch));
+    }
+    // Establish that these sessions could exchange edits before rotation.
+    const push = {
+      ...space,
+      intent: 'update',
+      update: createYjsUpdateBase64(),
+    };
+    const before = waitForEvent(first, 'space:broadcast-doc-updates');
+    unwrapResponse(
+      t,
+      await emitWithAck(current, 'space:push-doc-update', push)
+    );
+    await before;
+    const changed = await app
+      .POST('/api/auth/change-password')
+      .send({
+        currentPassword: user.password,
+        newPassword: 'updated-document-password',
+      })
+      .expect(200);
+    await Promise.all([waitForDisconnect(first), waitForDisconnect(current)]);
+    const renewed = createClient(url, cookies(changed));
+    try {
+      await waitForConnect(renewed);
+      unwrapResponse(t, await emitWithAck(renewed, 'space:join-batch', batch));
+      const silent = expectNoEvent(first, 'space:broadcast-doc-updates');
+      unwrapResponse(
+        t,
+        await emitWithAck(renewed, 'space:push-doc-update', {
+          ...space,
+          intent: 'update',
+          update: createYjsUpdateBase64(),
+        })
+      );
+      await silent;
+      // A queued edit on the old client must never be admitted on reconnect.
+      const rejectedWrite = t.throwsAsync(
+        first.timeout(500).emitWithAck('space:push-doc-update', push),
+        { message: /timed out/i }
+      );
+      const noEdit = expectNoEvent(renewed, 'space:broadcast-doc-updates');
+      first.connect();
+      await t.throwsAsync(waitForConnect(first), { message: /sign in/i });
+      await Promise.all([rejectedWrite, noEdit]);
+    } finally {
+      renewed.disconnect();
+    }
+  } finally {
+    first.disconnect();
+    current.disconnect();
+  }
+});
+
 test('push requires an authorized document subscription', async t => {
   const { user, cookieHeader } = await loginWithCookie(app);
   const spaceId = user.id;

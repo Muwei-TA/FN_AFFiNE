@@ -14,6 +14,7 @@ import {
   AuthenticationRequired,
   checkCanaryDateClientVersion,
   Config,
+  EventBus,
   getClientVersionFromRequest,
   getRequestResponseFromContext,
   parseCookies,
@@ -289,7 +290,16 @@ export const Public = () => SetMetadata(PUBLIC_ENTRYPOINT_SYMBOL, true);
 
 export const AuthWebsocketOptionsProvider: FactoryProvider = {
   provide: WEBSOCKET_OPTIONS,
-  useFactory: (config: Config, guard: AuthGuard) => {
+  useFactory: (config: Config, guard: AuthGuard, events: EventBus) => {
+    const connections = new Map<string, Set<Socket>>();
+    const handshakes = new Set<Set<string>>();
+    events.on('auth.password.changed', ({ userId }) => {
+      for (const revoked of handshakes) revoked.add(userId);
+      for (const socket of connections.get(userId) ?? []) {
+        // Closing the transport allows a client with fresh cookies to reconnect.
+        socket.conn.close(true);
+      }
+    });
     return {
       ...config.websocket,
       canActivate: async (socket: Socket) => {
@@ -303,17 +313,33 @@ export const AuthWebsocketOptionsProvider: FactoryProvider = {
           upgradeReq.headers.authorization = `Bearer ${handshake.auth.token}`;
         }
 
-        const session = await (async () => {
-          try {
-            return await guard.signIn(upgradeReq);
-          } catch {
-            return null;
-          }
-        })();
-
-        return !!session;
+        upgradeReq.session = undefined;
+        // A rotation may commit between the principal lookup and socket registration.
+        const revoked = new Set<string>();
+        handshakes.add(revoked);
+        const session = await guard.signIn(upgradeReq).catch(() => null);
+        handshakes.delete(revoked);
+        if (
+          !session ||
+          revoked.has(session.user.id) ||
+          socket.conn.readyState !== 'open'
+        )
+          return false;
+        const userId = session.user.id;
+        const sockets = connections.get(userId) ?? new Set<Socket>();
+        connections.set(userId, sockets);
+        sockets.add(socket);
+        const remove = () => {
+          socket.conn.off('close', remove);
+          socket.off('disconnect', remove);
+          sockets.delete(socket);
+          if (!sockets.size) connections.delete(userId);
+        };
+        socket.conn.once('close', remove);
+        socket.once('disconnect', remove);
+        return true;
       },
     };
   },
-  inject: [Config, AuthGuard],
+  inject: [Config, AuthGuard, EventBus],
 };

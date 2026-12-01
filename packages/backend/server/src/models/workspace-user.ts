@@ -297,7 +297,9 @@ export class WorkspaceUserModel extends BaseModel {
   }
 
   async getEmailInvitation(id: string) {
-    return this.db.workspaceInvitation.findUnique({
+    // Read invitation state and registration from the same PostgreSQL snapshot.
+    return this.db.workspaceInvitation.findFirst({
+      relationLoadStrategy: 'join',
       where: { id, kind: 'email' },
       include: {
         inviteeUser: {

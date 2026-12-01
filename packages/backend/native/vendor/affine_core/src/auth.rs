@@ -199,7 +199,7 @@ pub const fn login_methods(facts: LoginMethodFacts) -> LoginMethodDecision {
     },
     oauth: facts.oauth_available
       && if existing {
-        enabled
+        enabled && (facts.registered || facts.allow_signup_for_oauth)
       } else {
         unique && facts.allow_signup_for_oauth
       },

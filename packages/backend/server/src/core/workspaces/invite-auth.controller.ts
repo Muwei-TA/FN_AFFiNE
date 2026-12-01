@@ -50,7 +50,12 @@ type SignupInvitation =
       registeredWithPassword: boolean;
       requiresExistingAccount: boolean;
     }
-  | { kind: 'link'; workspaceId: string; inviterUserId: string };
+  | {
+      kind: 'link';
+      inviteId: string;
+      workspaceId: string;
+      inviterUserId: string;
+    };
 
 type InvitationLookup =
   | { valid: false; expired?: boolean }
@@ -185,7 +190,8 @@ export class WorkspaceInviteAuthController {
       } = emailInvite;
       if (
         status === 'expired' ||
-        (status === 'pending' && expiresAt && expiresAt <= new Date())
+        (status === 'pending' &&
+          (expiresAt ? expiresAt <= new Date() : !inviteeUser?.registered))
       ) {
         return { valid: false, expired: true };
       }
@@ -217,7 +223,7 @@ export class WorkspaceInviteAuthController {
     if (!link || !(await this.models.workspace.get(link.workspaceId))) {
       return { valid: false };
     }
-    return { valid: true, invitation: { ...link, kind: 'link' } };
+    return { valid: true, invitation: { ...link, inviteId, kind: 'link' } };
   }
 
   private async notify(invitation: SignupInvitation, invitationId: string) {

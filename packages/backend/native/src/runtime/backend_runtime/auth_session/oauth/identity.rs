@@ -37,8 +37,18 @@ pub(in super::super) async fn bind_and_issue(
   let existing = find_account(&mut tx, &state.provider, namespace, &account.subject).await?;
   let now = decision_time(&mut tx).await?;
   let (user_id, created) = if let Some((account_id, user_id, legacy)) = existing {
-    let user = lock_user(&mut tx, &user_id).await?;
-    if user.disabled {
+    let updated = sqlx::query(
+      "UPDATE users SET registered=true, email_verified=CASE WHEN lower(email)=lower($2) THEN COALESCE(email_verified,$3) ELSE \
+       email_verified END WHERE id=$1 AND NOT disabled AND (registered OR $4)",
+    )
+    .bind(&user_id)
+    .bind(&email)
+    .bind(now)
+    .bind(runtime.auth.allow_signup_for_oauth)
+    .execute(&mut *tx)
+    .await
+    .map_err(|error| RuntimeError::database("verify connected OAuth user", error))?;
+    if updated.rows_affected() != 1 {
       return Err(RuntimeError::invalid_state("wrong_sign_in_credentials"));
     }
     if legacy {
@@ -50,16 +60,6 @@ pub(in super::super) async fn bind_and_issue(
         .await
         .map_err(|error| RuntimeError::database("adopt OAuth account namespace", error))?;
     }
-    sqlx::query(
-      "UPDATE users SET email_verified=CASE WHEN lower(email)=lower($2) THEN COALESCE(email_verified,$3) ELSE \
-       email_verified END WHERE id=$1",
-    )
-    .bind(&user_id)
-    .bind(&email)
-    .bind(now)
-    .execute(&mut *tx)
-    .await
-    .map_err(|error| RuntimeError::database("verify OAuth account email", error))?;
     (user_id, false)
   } else {
     let users = sqlx::query(

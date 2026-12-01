@@ -519,7 +519,7 @@ pub(in crate::runtime::backend_runtime) async fn activate_seat(
          FROM workspace_invitations
          WHERE workspace_id=$1 AND (invitee_user_id=$2 OR (invitee_user_id IS NULL AND normalized_email=$4))
            AND ($3::text IS NULL OR id=$3)
-           AND ($4::text IS NULL OR (normalized_email=$4 AND kind='email'))
+           AND ($4::text IS NULL OR (normalized_email=$4 AND kind='email' AND expires_at IS NOT NULL AND status='pending'))
            AND (expires_at IS NULL OR expires_at > clock_timestamp()) FOR UPDATE"#,
   )
   .bind(&input.workspace_id)
