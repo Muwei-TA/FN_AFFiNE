@@ -1,8 +1,10 @@
+use std::time::Instant;
+
 use affine_core::{
   access_control::{QuotaSubject, QuotaUsage, ReadonlyReason, evaluate_workspace_quota, resolve_quota_subject},
   invalidation::{QuotaCacheKey, SubjectId},
 };
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use sqlx::{Postgres, Row, Transaction};
 
 use super::{QuotaReadCache, resolve_user_entitlement, resolve_workspace_entitlement};
@@ -20,6 +22,7 @@ pub(super) struct EntitlementValue {
 #[derive(Clone)]
 pub(super) struct SeatUsage {
   member_count: i32,
+  next_expiry: Option<Instant>,
 }
 
 async fn user_entitlement(cache: &QuotaReadCache, user_id: &str) -> RuntimeResult<EntitlementValue> {
@@ -152,31 +155,45 @@ async fn user_storage(
 }
 
 async fn seat_usage(cache: &QuotaReadCache, workspace_id: &str) -> RuntimeResult<SeatUsage> {
-  cache
-    .seats
-    .get_or_load_with_bypass(
-      cache.is_degraded(),
-      QuotaCacheKey::SeatUsage(workspace_id.to_string()),
-      32,
-      || async {
-        let chargeable_statuses = chargeable_invitation_statuses();
+  let key = QuotaCacheKey::SeatUsage(workspace_id.to_string());
+  loop {
+    let usage = cache
+      .seats
+      .get_or_load_with_bypass(cache.is_degraded(), key.clone(), 32, || async {
+        // Anchor the cache deadline to the database clock without assuming synchronized hosts.
+        let started = Instant::now();
         let row = sqlx::query(
-          r#"SELECT
-            (SELECT COUNT(*)::int FROM workspace_members WHERE workspace_id=$1 AND state='active')
-            + (SELECT COUNT(*)::int FROM workspace_invitations WHERE workspace_id=$1
-                AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP) AND status::text = ANY($2)) AS member_count"#,
+          r#"SELECT (SELECT COUNT(*)::int FROM workspace_members WHERE workspace_id=$1 AND state='active')
+                  + COUNT(*)::int AS member_count,
+                  MIN(expires_at) AS next_expiry, statement_timestamp() AS observed_at
+           FROM workspace_invitations
+           WHERE workspace_id=$1 AND status::text = ANY($2)
+               AND (expires_at IS NULL OR expires_at > statement_timestamp())"#,
         )
         .bind(workspace_id)
-        .bind(chargeable_statuses.as_slice())
+        .bind(chargeable_invitation_statuses().as_slice())
         .fetch_one(&cache.pool)
         .await
         .map_err(|error| RuntimeError::database("load workspace seat quota usage", error))?;
+        let observed_at: DateTime<Utc> = row.get("observed_at");
+        let next_expiry = row.get::<Option<DateTime<Utc>>, _>("next_expiry").and_then(|expiry| {
+          (expiry - observed_at)
+            .to_std()
+            .ok()
+            .and_then(|duration| started.checked_add(duration))
+        });
         Ok(SeatUsage {
           member_count: row.get("member_count"),
+          next_expiry,
         })
-      },
-    )
-    .await
+      })
+      .await?;
+    if usage.next_expiry.is_none_or(|deadline| Instant::now() < deadline) {
+      return Ok(usage);
+    }
+    // Natural expiry has no associated write to publish a quota invalidation.
+    cache.seats.invalidate(&key).await;
+  }
 }
 
 pub(super) async fn user_state(cache: &QuotaReadCache, user_id: &str) -> RuntimeResult<RuntimeUserQuotaState> {

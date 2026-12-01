@@ -675,3 +675,33 @@ test('expired and closed invitations are excluded from member lists and seat cou
   t.is(snapshot.quota.memberCount, 1);
   t.is(snapshot.members.length, 1);
 });
+
+test('cached seat usage follows an invitation across natural expiry', async t => {
+  const { app } = t.context;
+  await app.signupV1();
+  const workspace = await createWorkspace(app);
+  const invitee = await app.createUser();
+  const expiresAt = new Date(Date.now() + 2500);
+  await app
+    .get(PrismaClient)
+    .workspaceInvitation.create({
+      data: {
+        workspaceId: workspace.id,
+        inviteeUserId: invitee.id,
+        kind: 'email',
+        status: 'waiting_seat',
+        expiresAt,
+      },
+    });
+  const readCounts = async () => {
+    const { workspace: w } = await app.gql(
+      `query {workspace(id: "${workspace.id}"){memberCount quota{memberCount}}}`
+    );
+    return [w.memberCount, w.quota.memberCount];
+  };
+  t.deepEqual(await readCounts(), [2, 2]);
+  await new Promise(resolve =>
+    setTimeout(resolve, Math.max(0, expiresAt.getTime() - Date.now()) + 25)
+  );
+  t.deepEqual(await readCounts(), [1, 1]);
+});
