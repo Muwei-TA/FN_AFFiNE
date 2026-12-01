@@ -35,6 +35,8 @@ export const OpenInAppCard = () => {
     setRemember(v => !v);
   }, []);
 
+  if (environment.isSelfHosted) return null;
+
   const appIcon = appIconMap[BUILD_CONFIG.appBuildType];
 
   return (

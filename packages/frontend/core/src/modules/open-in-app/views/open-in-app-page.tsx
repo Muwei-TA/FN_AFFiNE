@@ -64,36 +64,40 @@ export const OpenInAppPage = ({
           <Logo1Icon width={24} height={24} />
         </a>
 
-        <div className={styles.topNavLinks}>
-          <a
-            href="https://affine.pro"
-            target="_blank"
-            rel="noreferrer"
-            className={styles.topNavLink}
-          >
-            Official Website
-          </a>
-          <a
-            href="https://affine.pro/blog"
-            target="_blank"
-            rel="noreferrer"
-            className={styles.topNavLink}
-          >
-            Blog
-          </a>
-          <a
-            href="https://affine.pro/about-us"
-            target="_blank"
-            rel="noreferrer"
-            className={styles.topNavLink}
-          >
-            Contact us
-          </a>
-        </div>
+        {!environment.isSelfHosted && (
+          <>
+            <div className={styles.topNavLinks}>
+              <a
+                href="https://affine.pro"
+                target="_blank"
+                rel="noreferrer"
+                className={styles.topNavLink}
+              >
+                Official Website
+              </a>
+              <a
+                href="https://affine.pro/blog"
+                target="_blank"
+                rel="noreferrer"
+                className={styles.topNavLink}
+              >
+                Blog
+              </a>
+              <a
+                href="https://affine.pro/about-us"
+                target="_blank"
+                rel="noreferrer"
+                className={styles.topNavLink}
+              >
+                Contact us
+              </a>
+            </div>
 
-        <Button onClick={openDownloadLink}>
-          {t['com.affine.auth.open.affine.download-app']()}
-        </Button>
+            <Button onClick={openDownloadLink}>
+              {t['com.affine.auth.open.affine.download-app']()}
+            </Button>
+          </>
+        )}
       </div>
 
       <div className={styles.centerContent}>

@@ -47,6 +47,10 @@ export class OpenInAppService extends Service {
     }
 
     this.initialized = true;
+    if (environment.isSelfHosted) {
+      this.showOpenInAppPage$.next(false);
+      return;
+    }
     this.initialUrl = window.location.href;
 
     const maybeDocLink = resolveLinkToDoc(this.initialUrl);

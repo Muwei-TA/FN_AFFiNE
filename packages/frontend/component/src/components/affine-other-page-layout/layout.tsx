@@ -38,14 +38,18 @@ export const AffineOtherPageLayout = ({
             <Logo1Icon width={24} height={24} />
           </a>
 
-          <DesktopNavbar />
-          <Button
-            onClick={openDownloadLink}
-            className={styles.hideInSmallScreen}
-          >
-            {t['com.affine.auth.open.affine.download-app']()}
-          </Button>
-          <MobileNavbar />
+          {!environment.isSelfHosted && (
+            <>
+              <DesktopNavbar />
+              <Button
+                onClick={openDownloadLink}
+                className={styles.hideInSmallScreen}
+              >
+                {t['com.affine.auth.open.affine.download-app']()}
+              </Button>
+              <MobileNavbar />
+            </>
+          )}
         </div>
       )}
 
