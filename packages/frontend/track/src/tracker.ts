@@ -3,7 +3,11 @@ import { nanoid } from 'nanoid';
 
 import { type Middleware, trackerState, type TrackProperties } from './state';
 import type { TelemetryEvent } from './telemetry';
-import { sendTelemetryEvent, setTelemetryContext } from './telemetry';
+import {
+  sendTelemetryEvent,
+  setTelemetryContext,
+  telemetryDisabled,
+} from './telemetry';
 
 const logger = new DebugLogger('telemetry');
 
@@ -17,6 +21,7 @@ const SESSION_TIMEOUT_MS = 30 * 60 * 1000;
 
 export const tracker = {
   init() {
+    if (telemetryDisabled()) return;
     this.register({
       appVersion: BUILD_CONFIG.appVersion,
       environment: BUILD_CONFIG.appBuildType,
@@ -36,6 +41,7 @@ export const tracker = {
   },
 
   reset() {
+    if (telemetryDisabled()) return;
     trackerState.userId = undefined;
     trackerState.userProperties = {};
     startNewSession(Date.now(), sessionStorageSafe());
@@ -50,7 +56,7 @@ export const tracker = {
   },
 
   track(eventName: string, properties?: RawTrackProperties) {
-    if (!trackerState.enabled) {
+    if (telemetryDisabled() || !trackerState.enabled) {
       return;
     }
     const middlewareProperties = Array.from(trackerState.middlewares).reduce(
@@ -64,7 +70,7 @@ export const tracker = {
   },
 
   track_pageview(properties?: { location?: string; [key: string]: unknown }) {
-    if (!trackerState.enabled) {
+    if (telemetryDisabled() || !trackerState.enabled) {
       return;
     }
     const middlewareProperties = Array.from(trackerState.middlewares).reduce(
@@ -103,11 +109,11 @@ export const tracker = {
   },
 
   has_opted_in_tracking() {
-    return trackerState.enabled;
+    return !telemetryDisabled() && trackerState.enabled;
   },
 
   has_opted_out_tracking() {
-    return !trackerState.enabled;
+    return telemetryDisabled() || !trackerState.enabled;
   },
 
   identify(nextUserId?: string) {
@@ -322,7 +328,7 @@ function initEngagementTracking(now: number) {
 }
 
 function dispatchUserEngagement(now: number) {
-  if (!trackerState.enabled) {
+  if (telemetryDisabled() || !trackerState.enabled) {
     return;
   }
   const engagementMs = consumeEngagementTime(now);

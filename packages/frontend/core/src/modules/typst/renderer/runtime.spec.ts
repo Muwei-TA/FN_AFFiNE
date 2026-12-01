@@ -17,12 +17,29 @@ vi.mock('@myriaddreamin/typst.ts', () => ({
   loadFonts,
 }));
 
-import { ensureTypstReady, renderTypstSvgWithOptions } from './runtime';
+import {
+  DEFAULT_TYPST_FONT_URLS,
+  ensureTypstReady,
+  renderTypstSvgWithOptions,
+} from './runtime';
 
 describe('typst runtime', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     svg.mockResolvedValue('<svg />');
+  });
+
+  test('loads only packaged fonts by default', async () => {
+    await renderTypstSvgWithOptions('简体中文', undefined);
+    expect(
+      DEFAULT_TYPST_FONT_URLS.every(url => url.startsWith('/fonts/'))
+    ).toBe(true);
+    expect(DEFAULT_TYPST_FONT_URLS).toContain(
+      '/fonts/NotoSansCJKsc-Regular.otf'
+    );
+    expect(loadFonts).toHaveBeenCalledWith(DEFAULT_TYPST_FONT_URLS, {
+      assets: false,
+    });
   });
 
   test('reconfigures typst when fontUrls change', async () => {

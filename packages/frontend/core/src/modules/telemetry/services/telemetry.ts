@@ -43,6 +43,7 @@ export class TelemetryService extends Service {
     private readonly serversService: ServersService
   ) {
     super();
+    if (environment.isSelfHosted) return;
 
     // TODO: support multiple servers
 
@@ -99,7 +100,7 @@ export class TelemetryService extends Service {
   }
 
   onApplicationStart() {
-    this.registerMiddlewares();
+    if (!environment.isSelfHosted) this.registerMiddlewares();
   }
 
   registerMiddlewares() {

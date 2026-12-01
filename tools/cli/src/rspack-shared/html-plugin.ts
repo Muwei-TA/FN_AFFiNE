@@ -99,6 +99,8 @@ function getHTMLPluginOptions(BUILD_CONFIG: BUILD_CONFIG_TYPE) {
   const templateParams = {
     GIT_SHORT_SHA: gitShortHash(),
     DESCRIPTION,
+    SOCIAL_URL: 'https://app.affine.pro/',
+    SOCIAL_IMAGE: 'https://affine.pro/og.jpeg',
     PRECONNECT: cdnOrigin
       ? `<link rel="preconnect" href="${cdnOrigin}" />`
       : '',
@@ -287,6 +289,8 @@ export function createHTMLPlugins(
         templateParameters: {
           ...htmlPluginOptions.templateParameters,
           PRECONNECT: '',
+          SOCIAL_URL: '/',
+          SOCIAL_IMAGE: '/favicon-192.png',
         },
       })
     );

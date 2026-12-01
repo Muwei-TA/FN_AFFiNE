@@ -11,7 +11,7 @@ function createSentry() {
   let client: Sentry.BrowserClient | undefined;
   const wrapped = {
     init() {
-      if (!globalThis.SENTRY_RELEASE) {
+      if (!globalThis.environment?.isSelfHosted && !globalThis.SENTRY_RELEASE) {
         // https://docs.sentry.io/platforms/javascript/guides/react/#configure
         client = Sentry.init({
           dsn: BUILD_CONFIG.SENTRY_DSN,
@@ -36,7 +36,7 @@ function createSentry() {
       }
     },
     enable() {
-      if (client) {
+      if (client && !globalThis.environment?.isSelfHosted) {
         client.getOptions().enabled = true;
       }
     },

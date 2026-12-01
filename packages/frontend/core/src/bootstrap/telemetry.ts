@@ -1,10 +1,12 @@
 import { sentry, tracker } from '@affine/track';
 import { APP_SETTINGS_STORAGE_KEY } from '@toeverything/infra/atom';
 
-tracker.init();
-sentry.init();
+if (!environment.isSelfHosted) {
+  tracker.init();
+  sentry.init();
+}
 
-if (typeof localStorage !== 'undefined') {
+if (!environment.isSelfHosted && typeof localStorage !== 'undefined') {
   let enabled = true;
   const settingsStr = localStorage.getItem(APP_SETTINGS_STORAGE_KEY);
 

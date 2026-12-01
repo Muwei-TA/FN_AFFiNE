@@ -75,9 +75,13 @@ let context: TelemetryContext = {
 
 let transport: TelemetryTransport | null = null;
 
+export function telemetryDisabled() {
+  return !!globalThis.environment?.isSelfHosted || context.isSelfHosted;
+}
+
 export function setTelemetryTransport(next: TelemetryTransport | null) {
   transport = next;
-  if (!transport) {
+  if (!transport || telemetryDisabled()) {
     return;
   }
 
@@ -112,6 +116,8 @@ export function getTelemetryContext() {
 }
 
 export async function sendTelemetryEvent(event: TelemetryEvent) {
+  if (telemetryDisabled())
+    return { ok: true, accepted: 0, dropped: 1 } as const;
   if (!transport) {
     enqueuePending(event);
     return { queued: true };
@@ -121,19 +127,20 @@ export async function sendTelemetryEvent(event: TelemetryEvent) {
 }
 
 export async function flushTelemetry() {
-  if (!transport?.flush) {
+  if (telemetryDisabled() || !transport?.flush) {
     return { ok: true, accepted: 0, dropped: 0 } as const;
   }
   return await transport.flush();
 }
 
 async function flushPending() {
-  if (!transport || pendingEvents.length === 0) {
+  if (!transport || telemetryDisabled() || pendingEvents.length === 0) {
     return;
   }
 
   const events = pendingEvents.splice(0, pendingEvents.length);
   for (const event of events) {
+    if (telemetryDisabled()) return;
     await transport.track(event);
   }
 }
@@ -146,7 +153,7 @@ function enqueuePending(event: TelemetryEvent) {
 }
 
 function applyTransportContext(next: TelemetryContext) {
-  if (!transport) {
+  if (!transport || telemetryDisabled()) {
     return;
   }
   void Promise.resolve(transport.setContext(next)).catch(error => {
