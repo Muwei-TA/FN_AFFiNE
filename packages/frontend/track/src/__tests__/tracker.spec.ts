@@ -14,6 +14,7 @@ const { sendTelemetryEvent, setTelemetryContext } = vi.hoisted(() => ({
 vi.mock('../telemetry', () => ({
   sendTelemetryEvent,
   setTelemetryContext,
+  telemetryDisabled: () => false,
 }));
 
 const buildConfig = {
