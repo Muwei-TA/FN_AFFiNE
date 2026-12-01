@@ -79,15 +79,21 @@ pub(super) async fn login_preflight(
   .await
   .map_err(|error| RuntimeError::database("load login methods", error))?;
   let providers = oauth::available_providers(config).await?;
-  let email_domain_allowed = if rows.is_empty() && config.auth.require_email_domain_verification {
+  let email_domain_allowed = if rows.is_empty()
+    && (config.auth.allow_signup || config.auth.allow_signup_for_oauth)
+    && config.auth.require_email_domain_verification
+  {
     verify_email_domain_records(&email).await?
   } else {
     true
   };
   let user = rows.first();
+  let registered = user.is_some_and(|row| row.get("registered"));
+  let invite_required =
+    config.deployment == crate::runtime::Deployment::SelfHosted && !config.auth.allow_signup && !registered;
   let decision = login_methods(LoginMethodFacts {
     identity_count: rows.len(),
-    registered: user.is_some_and(|row| row.get("registered")),
+    registered,
     disabled: user.is_some_and(|row| row.get("disabled")),
     has_password: user.is_some_and(|row| row.get("has_password")),
     allow_signup: config.auth.allow_signup,
@@ -102,7 +108,7 @@ pub(super) async fn login_preflight(
         available: decision.password,
       },
       magic_link: Availability {
-        available: decision.magic_link,
+        available: decision.magic_link && !invite_required,
       },
       oauth: OAuthAvailability {
         available: decision.oauth,

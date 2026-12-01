@@ -1758,3 +1758,36 @@ async fn password_change_rotates_cookie_and_rejects_old_credentials() {
     .await
     .unwrap();
 }
+
+#[tokio::test]
+async fn self_hosted_closed_signup_does_not_register_placeholders_via_magic_link() {
+  let Some(pool) = pool().await else { return };
+  let marker = uuid::Uuid::new_v4().to_string();
+  let user_id = create_user(&pool, &marker).await;
+  sqlx::query("UPDATE users SET registered=false,password=NULL WHERE id=$1")
+    .bind(&user_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+  let email = format!("auth-{marker}@example.invalid");
+  let mut configuration = config("unused".into());
+  configuration.deployment = Deployment::SelfHosted;
+  configuration.auth.allow_signup = false;
+  let error = login::prepare_magic_link(
+    &pool,
+    &configuration,
+    &email,
+    "http://localhost/magic-link",
+    None,
+    "NAS",
+    None,
+  )
+  .await
+  .unwrap_err();
+  assert!(error.to_string().contains("sign_up_forbidden"));
+  sqlx::query("DELETE FROM users WHERE id=$1")
+    .bind(user_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+}

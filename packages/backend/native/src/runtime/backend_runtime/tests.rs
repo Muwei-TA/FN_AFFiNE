@@ -2973,7 +2973,7 @@ async fn self_hosted_email_invitation_expires_refreshes_and_is_consumed_by_signu
     let pool = pool.clone();
     async move {
       sqlx::query_scalar::<_, bool>(
-        "SELECT expires_at BETWEEN clock_timestamp()+interval '6 days 23 hours' AND clock_timestamp()+interval '7 days' FROM workspace_invitations WHERE id=$1"
+        "SELECT abs(EXTRACT(EPOCH FROM (expires_at - updated_at)) - 604800) <= 1 FROM workspace_invitations WHERE id=$1"
       ).bind(id).fetch_one(&pool).await.unwrap()
     }
   };

@@ -62,6 +62,12 @@ pub(super) async fn password(
   Ok(result)
 }
 
+fn invite_required(config: &super::super::BackendRuntimeConfig, user: Option<&sqlx::postgres::PgRow>) -> bool {
+  config.deployment == crate::runtime::Deployment::SelfHosted
+    && !config.auth.allow_signup
+    && !user.is_some_and(|user| user.get("registered"))
+}
+
 pub(super) async fn prepare_magic_link(
   pool: &PgPool,
   config: &super::super::BackendRuntimeConfig,
@@ -77,7 +83,7 @@ pub(super) async fn prepare_magic_link(
     .fetch_one(pool)
     .await
     .map_err(|error| RuntimeError::database("find magic link user", error))?;
-  let signup_domain_allowed = if known_user {
+  let signup_domain_allowed = if known_user || !config.auth.allow_signup {
     None
   } else {
     Some(!config.auth.require_email_domain_verification || methods::verify_email_domain_records(&email).await?)
@@ -92,12 +98,16 @@ pub(super) async fn prepare_magic_link(
     .await
     .map_err(|error| RuntimeError::database("begin magic link preparation", error))?;
   lock_email(&mut tx, &email).await?;
-  let users =
-    sqlx::query("SELECT id,disabled,auth_epoch FROM users WHERE lower(email)=lower($1) ORDER BY id FOR UPDATE")
-      .bind(&email)
-      .fetch_all(&mut *tx)
-      .await
-      .map_err(|error| RuntimeError::database("lock magic link user", error))?;
+  let users = sqlx::query(
+    "SELECT id,registered,disabled,auth_epoch FROM users WHERE lower(email)=lower($1) ORDER BY id FOR UPDATE",
+  )
+  .bind(&email)
+  .fetch_all(&mut *tx)
+  .await
+  .map_err(|error| RuntimeError::database("lock magic link user", error))?;
+  if invite_required(config, users.first()) {
+    return Err(RuntimeError::invalid_state("sign_up_forbidden"));
+  }
   let email_domain_allowed = !users.is_empty() || signup_domain_allowed == Some(true);
   let magic_link_allowed = login_methods(LoginMethodFacts {
     identity_count: users.len(),
@@ -178,13 +188,14 @@ pub(super) async fn complete_magic_link(
     .await
     .map_err(|error| RuntimeError::database("begin magic link completion", error))?;
   lock_email(&mut tx, &email).await?;
-  let users =
-    sqlx::query("SELECT id,disabled,auth_epoch FROM users WHERE lower(email)=lower($1) ORDER BY id FOR UPDATE")
-      .bind(&email)
-      .fetch_all(&mut *tx)
-      .await
-      .map_err(|error| RuntimeError::database("lock magic link completion user", error))?;
-  if users.len() > 1 {
+  let users = sqlx::query(
+    "SELECT id,registered,disabled,auth_epoch FROM users WHERE lower(email)=lower($1) ORDER BY id FOR UPDATE",
+  )
+  .bind(&email)
+  .fetch_all(&mut *tx)
+  .await
+  .map_err(|error| RuntimeError::database("lock magic link completion user", error))?;
+  if users.len() > 1 || invite_required(config, users.first()) {
     return Err(RuntimeError::invalid_state("invalid_email_token"));
   }
   let now = decision_time(&mut tx).await?;
