@@ -7,6 +7,7 @@ import {
   inviteByEmailsMutation,
   refreshMemberInvitationMutation,
   revokeInviteLinkMutation,
+  revokeMemberPermissionMutation,
   WorkspaceInviteLinkExpireTime,
 } from '@affine/graphql';
 import { PrismaClient } from '@prisma/client';
@@ -67,6 +68,13 @@ e2e.serial(
     t.is(inviteMembers.filter(invite => invite.inviteId).length, emails.length);
     t.is(mailer.send.callCount, 0);
     const email = emails[0];
+    const password = 'initial-password-test';
+    const signup = (inviteId: string, address = email) => ({
+      inviteId,
+      email: address,
+      name: 'Invited account',
+      password,
+    });
     const id = inviteMembers[0].inviteId!;
     const invite = await db.workspaceInvitation.findUniqueOrThrow({
       where: { id },
@@ -98,12 +106,38 @@ e2e.serial(
       ''
     );
     await nas.login(owner);
+    const revokedId = inviteMembers[1].inviteId!;
+    const revokedInvite = await db.workspaceInvitation.findUniqueOrThrow({
+      where: { id: revokedId },
+    });
+    const { revokeMember } = await nas.gql({
+      query: revokeMemberPermissionMutation,
+      variables: {
+        workspaceId: workspace.id,
+        userId: revokedInvite.inviteeUserId!,
+      },
+    });
+    t.true(revokeMember);
     await db.workspaceInvitation.update({
       where: { id },
       data: { expiresAt: new Date(Date.now() - 10_000) },
     });
     const expired = await nas.GET(`/api/auth/invite/${id}`).expect(200);
     t.deepEqual(expired.body, { valid: false, expired: true });
+    nas.clearAuth();
+    await nas
+      .POST('/api/auth/sign-up-with-invite')
+      .send(signup(id))
+      .expect(400);
+    t.deepEqual(
+      (await nas.GET(`/api/auth/invite/${revokedId}`).expect(200)).body,
+      { valid: false }
+    );
+    await nas
+      .POST('/api/auth/sign-up-with-invite')
+      .send(signup(revokedId, emails[1]))
+      .expect(400);
+    await nas.login(owner);
     const { refreshMemberInvitation: refreshed } = await nas.gql({
       query: refreshMemberInvitationMutation,
       variables: { workspaceId: workspace.id, userId: invite.inviteeUserId! },
@@ -123,6 +157,10 @@ e2e.serial(
     t.deepEqual((await nas.GET(`/api/auth/invite/${id}`).expect(200)).body, {
       valid: false,
     });
+    await nas
+      .POST('/api/auth/sign-up-with-invite')
+      .send(signup(id))
+      .expect(400);
     const preflight = (await nas.GET(`/api/auth/invite/${newId}`).expect(200))
       .body;
     t.like(preflight, {
@@ -130,13 +168,6 @@ e2e.serial(
       kind: 'email',
       email,
       workspaceName: 'nas.home.lan',
-    });
-    const password = 'initial-password-test';
-    const signup = (inviteId: string, address = email) => ({
-      inviteId,
-      email: address,
-      name: 'Invited account',
-      password,
     });
     const joinResponse = await nas
       .POST('/api/auth/sign-up-with-invite')
