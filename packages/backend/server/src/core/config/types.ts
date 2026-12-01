@@ -12,6 +12,7 @@ export enum ServerFeature {
   Indexer = 'indexer',
   Comment = 'comment',
   LocalWorkspace = 'local_workspace',
+  Mail = 'mail',
 }
 
 registerEnumType(ServerFeature, {

@@ -8,7 +8,7 @@ import { static as serveStatic } from 'express';
 import { Config } from '../../base';
 import { isMobileRequest } from '../utils/user-agent';
 
-const staticPathRegex = /^\/(_plugin|assets|imgs|js|plugins|static)\//;
+const staticPathRegex = /^\/(_plugin|assets|fonts|imgs|js|plugins|static)\//;
 
 function isMissingStaticAssetError(error: unknown) {
   if (!error || typeof error !== 'object') {
@@ -37,7 +37,7 @@ export class StaticFilesResolver implements OnModuleInit {
     const rootPath = basePath || '/';
     const staticPath = join(env.projectRoot, 'static');
     const adminPath = join(staticPath, 'admin');
-    const mobilePath = env.namespaces.canary
+    const mobilePath = !env.selfhosted && env.namespaces.canary
       ? join(staticPath, 'mobile')
       : staticPath;
 
@@ -90,7 +90,7 @@ export class StaticFilesResolver implements OnModuleInit {
       res.sendFile(join(adminPath, 'index.html'));
     });
 
-    // /_plugin|/assets|/imgs|/js|/plugins|/static
+    // /_plugin|/assets|/fonts|/imgs|/js|/plugins|/static
     app.use(rootPath, (req, res, next) => {
       if (!staticPathRegex.test(req.path)) {
         next();

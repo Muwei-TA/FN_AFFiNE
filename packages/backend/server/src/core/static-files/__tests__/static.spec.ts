@@ -6,7 +6,7 @@ import test from 'ava';
 import express from 'express';
 import request from 'supertest';
 
-import { Namespace } from '../../../env';
+import { DeploymentType, Namespace } from '../../../env';
 import { StaticFilesResolver } from '../static';
 
 const mobileUA =
@@ -188,6 +188,40 @@ test.serial('uses mobile root only in dev namespace for mobile UA', async t => {
     env.projectRoot = prevProjectRoot;
     // @ts-expect-error test override
     env.NAMESPACE = prevNamespace;
+    rmSync(fixtureRoot, { recursive: true, force: true });
+  }
+});
+
+test.serial('self-hosted serves invite routes and assets from the main SPA on phones', async t => {
+  const fixtureRoot = mkdtempSync(join(tmpdir(), 'affine-static-files-'));
+  initStaticFixture(fixtureRoot);
+  const prev = {
+    projectRoot: env.projectRoot,
+    NAMESPACE: env.NAMESPACE,
+    DEPLOYMENT_TYPE: env.DEPLOYMENT_TYPE,
+  };
+
+  try {
+    Object.assign(env, {
+      projectRoot: fixtureRoot,
+      NAMESPACE: Namespace.Dev,
+      DEPLOYMENT_TYPE: DeploymentType.Selfhosted,
+    });
+    const app = await createApp();
+
+    for (const [path, content] of [
+      ['/', 'web-index'],
+      ['/invite/example', 'web-index'],
+      ['/assets/main.js', 'web-asset'],
+    ]) {
+      const response = await request(app)
+        .get(path)
+        .set('user-agent', mobileUA)
+        .expect(200);
+      t.is(response.text, content);
+    }
+  } finally {
+    Object.assign(env, prev);
     rmSync(fixtureRoot, { recursive: true, force: true });
   }
 });

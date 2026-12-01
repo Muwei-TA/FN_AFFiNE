@@ -64,9 +64,9 @@ export class DocRendererController {
     private readonly permission: PermissionService
   ) {
     this.webAssets = this.readHtmlAssets(join(env.projectRoot, 'static'));
-    this.mobileAssets = this.readHtmlAssets(
-      join(env.projectRoot, 'static/mobile')
-    );
+    if (!env.selfhosted && env.namespaces.canary) {
+      this.mobileAssets = this.readHtmlAssets(join(env.projectRoot, 'static/mobile'));
+    }
   }
 
   private buildVisitorId(req: Request, workspaceId: string, docId: string) {
@@ -80,6 +80,7 @@ export class DocRendererController {
   @Get('/*path')
   async render(@Req() req: Request, @Res() res: Response) {
     const assets: HtmlAssets =
+      !env.selfhosted &&
       env.namespaces.canary &&
       isMobile({
         ua: req.headers['user-agent'] ?? undefined,
@@ -236,7 +237,7 @@ export class DocRendererController {
       ? htmlSanitize(`${opts.title} | AFFiNE`)
       : 'AFFiNE';
     const summary = opts ? htmlSanitize(opts.summary) : assets.description;
-    const image = opts?.avatar ?? 'https://affine.pro/og.jpeg';
+    const image = opts?.avatar ?? `${this.config.server.path}/favicon-192.png`;
 
     // TODO(@forehalo): parse assets/index.html
     return `<!DOCTYPE html>

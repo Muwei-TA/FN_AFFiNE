@@ -2,6 +2,7 @@ import './config';
 
 import { Module } from '@nestjs/common';
 
+import { MailModule } from '../mail';
 import {
   AppConfigResolver,
   ServerConfigResolver,
@@ -15,7 +16,7 @@ import { ServerService } from './service';
 })
 export class ServerConfigModule {}
 @Module({
-  imports: [ServerConfigModule],
+  imports: [ServerConfigModule, MailModule],
   providers: [
     ServerConfigResolver,
     ServerFeatureConfigResolver,

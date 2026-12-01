@@ -392,6 +392,7 @@ export class WorkspaceService {
   }
 
   private async trySendWorkspaceMail(command: SendMailCommand) {
+    if (!this.mailer.configured) return false;
     const actorUserId = command.metadata?.actorUserId;
     if (
       actorUserId &&

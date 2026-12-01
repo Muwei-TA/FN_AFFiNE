@@ -38,7 +38,6 @@ export class StaticFilesResolver implements OnModuleInit {
     // }
     // mobile => {
     //   affine: 'static/mobile/index.html',
-    //   selfhost: 'static/mobile/selfhost.html'
     // }
     // NOTE(@forehalo):
     //   the order following routes should be respected,
@@ -74,14 +73,16 @@ export class StaticFilesResolver implements OnModuleInit {
 
     // START REGION: /mobile
     // serve all static files
-    app.use(
-      basePath,
-      serveStatic(join(staticPath, 'mobile'), {
-        redirect: false,
-        index: false,
-        fallthrough: true,
-      })
-    );
+    if (!env.selfhosted) {
+      app.use(
+        basePath,
+        serveStatic(join(staticPath, 'mobile'), {
+          redirect: false,
+          index: false,
+          fallthrough: true,
+        })
+      );
+    }
     // END REGION
 
     // START REGION: /
@@ -105,6 +106,7 @@ export class StaticFilesResolver implements OnModuleInit {
     // fallback all unknown routes
     app.get([basePath, basePath + '/*path'], this.check.use, (req, res) => {
       const mobile =
+        !env.selfhosted &&
         env.namespaces.canary &&
         isMobile({
           ua: req.headers['user-agent'] ?? undefined,

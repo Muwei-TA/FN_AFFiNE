@@ -62,6 +62,7 @@ export class MailSender {
   private fallbackSMTP: Transporter<SMTPTransport.SentMessageInfo> | null =
     null;
   private usingTestAccount = false;
+  private setupGeneration = 0;
   constructor(private readonly config: Config) {}
 
   static create(config: Config['mailer']['SMTP']) {
@@ -70,7 +71,7 @@ export class MailSender {
 
   get configured() {
     // NOTE: testing environment will use mock queue, so we need to return true
-    return this.smtp !== null || env.testing;
+    return this.smtp !== null || (env.testing && !env.selfhosted);
   }
 
   @OnEvent('config.init')
@@ -86,6 +87,10 @@ export class MailSender {
   }
 
   private setup() {
+    const generation = ++this.setupGeneration;
+    this.smtp = null;
+    this.fallbackSMTP = null;
+    this.usingTestAccount = false;
     const { SMTP, fallbackDomains, fallbackSMTP } = this.config.mailer;
     const timeoutMs = Math.max(
       1000,
@@ -103,9 +108,9 @@ export class MailSender {
           configToSMTPOptions(fallbackSMTP, timeoutMs)
         );
       }
-    } else if (env.dev) {
+    } else if (env.dev && !env.selfhosted) {
       createTestAccount((err, account) => {
-        if (!err) {
+        if (!err && generation === this.setupGeneration) {
           this.smtp = createTransport({
             ...opts,
             ...account.smtp,
@@ -119,8 +124,6 @@ export class MailSender {
       });
     } else {
       this.logger.warn('Mailer SMTP transport is not configured.');
-      this.smtp = null;
-      this.fallbackSMTP = null;
     }
   }
 

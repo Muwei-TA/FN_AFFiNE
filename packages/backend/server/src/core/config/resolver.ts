@@ -1,4 +1,3 @@
-import { Logger } from '@nestjs/common';
 import {
   Args,
   Field,
@@ -12,15 +11,16 @@ import {
 } from '@nestjs/graphql';
 import { GraphQLJSON, GraphQLJSONObject } from 'graphql-scalars';
 
-import { Config, hasNewerVersion, URLHelper } from '../../base';
-import { DeploymentType, Namespace } from '../../env';
+import { Config, URLHelper } from '../../base';
+import { DeploymentType } from '../../env';
 import { Feature } from '../../models';
 import { ServerConfigHandle } from '../../native';
 import { CurrentUser, Public } from '../auth';
 import { Admin } from '../common';
+import { MailSender } from '../mail/sender';
 import { AvailableUserFeatureConfig } from '../features';
 import { ServerService } from './service';
-import { ServerConfigType } from './types';
+import { ServerConfigType, ServerFeature } from './types';
 
 @ObjectType()
 export class PasswordLimitsType {
@@ -51,21 +51,14 @@ export class ReleaseVersionType {
   changelog!: string;
 }
 
-const RELEASE_CHANNEL_MAP = new Map<Namespace, string>([
-  [Namespace.Dev, 'canary'],
-  [Namespace.Beta, 'beta'],
-  [Namespace.Production, 'stable'],
-]);
-
 @Resolver(() => ServerConfigType)
 export class ServerConfigResolver {
-  private readonly logger = new Logger(ServerConfigResolver.name);
-
   constructor(
     private readonly config: Config,
     private readonly url: URLHelper,
     private readonly server: ServerService,
-    private readonly serverConfigHandle: ServerConfigHandle
+    private readonly serverConfigHandle: ServerConfigHandle,
+    private readonly mailSender: MailSender
   ) {}
 
   private get selfhosted() {
@@ -90,7 +83,9 @@ export class ServerConfigResolver {
       version: env.version,
       baseUrl: this.url.requestBaseUrl,
       type: this.selfhosted ? DeploymentType.Selfhosted : DeploymentType.Affine,
-      features: this.server.features,
+      features: this.mailSender.configured
+        ? [...this.server.features, ServerFeature.Mail]
+        : this.server.features,
     };
   }
 
@@ -118,51 +113,7 @@ export class ServerConfigResolver {
     description: 'fetch latest available upgradable release of server',
   })
   async availableUpgrade(): Promise<ReleaseVersionType | null> {
-    if (!this.selfhosted) {
-      return null;
-    }
-
-    const channel = RELEASE_CHANNEL_MAP.get(env.NAMESPACE) ?? 'stable';
-    const url = `https://affine.pro/api/worker/releases?channel=${channel}`;
-
-    try {
-      const response = await fetch(url, {
-        method: 'GET',
-        headers: {
-          Accept: 'application/json',
-          'Cache-Control': 'no-cache',
-        },
-      });
-
-      if (!response.ok) {
-        this.logger.error(
-          'failed to fetch affine releases',
-          await response.text()
-        );
-        return null;
-      }
-      const releases = (await response.json()) as Array<{
-        name: string;
-        url: string;
-        body: string | null;
-        published_at: string;
-      }>;
-
-      const latest = releases.at(0);
-      if (!latest || !hasNewerVersion(env.version, latest.name)) {
-        return null;
-      }
-
-      return {
-        version: latest.name,
-        url: latest.url,
-        changelog: latest.body ?? '',
-        publishedAt: new Date(latest.published_at),
-      };
-    } catch (e) {
-      this.logger.error('failed to fetch affine releases', e);
-      return null;
-    }
+    return null;
   }
 }
 

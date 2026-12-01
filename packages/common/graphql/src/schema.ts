@@ -3094,6 +3094,7 @@ export enum ServerFeature {
   CopilotEmbedding = 'CopilotEmbedding',
   Indexer = 'Indexer',
   LocalWorkspace = 'LocalWorkspace',
+  Mail = 'Mail',
   OAuth = 'OAuth',
   Payment = 'Payment',
   PersonalMcp = 'PersonalMcp',

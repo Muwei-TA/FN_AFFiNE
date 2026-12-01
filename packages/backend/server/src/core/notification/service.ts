@@ -234,6 +234,7 @@ export class NotificationService {
     input: InvitationNotificationCreate,
     notificationId?: string
   ) {
+    if (!this.mailer.configured) return;
     const inviteUrl = this.url.link(`/invite/${input.body.inviteId}`);
     if (env.dev) {
       // make it easier to test in dev mode
@@ -269,7 +270,7 @@ export class NotificationService {
     const workspace = await this.docReader.getWorkspaceContent(
       input.body.workspaceId
     );
-    if (containsUrlOrDomain(workspace?.name)) {
+    if (!env.selfhosted && containsUrlOrDomain(workspace?.name)) {
       this.logger.warn(
         `Skip invitation email for workspace ${input.body.workspaceId}, reason=workspace name contains url or domain`
       );
@@ -688,6 +689,7 @@ export class NotificationService {
   }
 
   private async trySendMail(command: SendMailCommand, mailClass: string) {
+    if (!this.mailer.configured) return false;
     const actorUserId = command.metadata?.actorUserId;
     if (
       actorUserId &&

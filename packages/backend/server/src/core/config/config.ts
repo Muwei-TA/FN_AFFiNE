@@ -79,6 +79,6 @@ Default to be \`[server.protocol]://[server.host][:server.port]\` if not specifi
 defineModuleConfig('flags', {
   allowGuestDemoWorkspace: {
     desc: 'Whether allow guest users to create demo workspaces.',
-    default: true,
+    default: !env.selfhosted,
   },
 });

@@ -2387,6 +2387,7 @@ enum ServerFeature {
   CopilotEmbedding
   Indexer
   LocalWorkspace
+  Mail
   OAuth
   Payment
   PersonalMcp

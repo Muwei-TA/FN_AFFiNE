@@ -42,6 +42,10 @@ export class Mailer {
     private readonly runtime: BackendRuntimeProvider
   ) {}
 
+  get configured() {
+    return this.sender.configured;
+  }
+
   /**
    * try to send mail
    *
