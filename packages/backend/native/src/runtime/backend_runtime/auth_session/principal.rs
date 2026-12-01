@@ -162,6 +162,7 @@ async fn cookie(
     return Ok(PrincipalResult::Invalid);
   }
   let refreshed_expires_at = if refresh
+    && row.renewable
     && row
       .expires_at
       .is_none_or(|expires_at| expires_at - now <= Duration::seconds(config.auth.session_ttr_seconds))
@@ -190,6 +191,7 @@ async fn cookie(
 }
 
 struct PrincipalRow {
+  renewable: bool,
   id: String,
   session_id: String,
   user_id: String,
@@ -240,7 +242,7 @@ async fn load_principal(
   auth_session_id: Option<&str>,
 ) -> RuntimeResult<PrincipalRow> {
   let row = sqlx::query(
-    r#"SELECT s.id,s.session_id,s.user_id,s.expires_at,s.sign_in_client_version,s.refresh_client_version,s.created_at,
+    r#"SELECT s.id,s.session_id,s.user_id,s.expires_at,s.renewable,s.sign_in_client_version,s.refresh_client_version,s.created_at,
               u.email,u.avatar_url,u.name,u.disabled,(u.password IS NOT NULL) AS has_password,
               (u.email_verified IS NOT NULL) AS email_verified,
               a.created_at AS auth_created_at,a.idle_expires_at,a.absolute_expires_at,a.revoked_at AS auth_revoked_at
@@ -254,6 +256,7 @@ async fn load_principal(
   .await
   .map_err(|error| RuntimeError::database("load auth principal", error))?;
   Ok(PrincipalRow {
+    renewable: row.get("renewable"),
     id: row.get("id"),
     session_id: row.get("session_id"),
     user_id: row.get("user_id"),

@@ -10,39 +10,261 @@ diff --git a/dist/tools/docs.js b/dist/tools/docs.js
  import * as Y from "yjs";
  import { parseMarkdownToOperations } from "../markdown/parse.js";
  import { renderBlocksToMarkdown } from "../markdown/render.js";
-@@ -4368,6 +4368,11 @@
+@@ -4283,11 +4283,8 @@
      }
+     async function buildWorkspacePageMetadataUpdate(socket, workspaceId, docId, title) {
+         const snapshotBase64 = (await loadForDocumentCreation(socket, workspaceId, workspaceId)).missing;
+-        if (typeof snapshotBase64 !== "string") {
+-            throw new Error(`Workspace metadata document ${workspaceId} was not found.`);
+-        }
+         const workspaceDoc = new Y.Doc();
+-        Y.applyUpdate(workspaceDoc, Buffer.from(snapshotBase64, "base64"));
++        if (typeof snapshotBase64 === "string") Y.applyUpdate(workspaceDoc, Buffer.from(snapshotBase64, "base64"));
+         const wsMeta = workspaceDoc.getMap("meta");
+         if (getWorkspacePageEntries(wsMeta).some(page => page.id === docId)) {
+             return null;
+@@ -4328,7 +4325,11 @@
+         if (input.stage === "content"
+             && state.contentPersisted === false) {
+             try {
+-                await pushForDocumentCreation(socket, input.workspaceId, input.docId, input.contentUpdateBase64);
++                if (embeddedSyncProtocol.getStore() === 2) {
++                    await pushDocUpdateRaw(socket, input.workspaceId, input.docId, input.contentUpdateBase64, true, "create");
++                } else {
++                    await pushForDocumentCreation(socket, input.workspaceId, input.docId, input.contentUpdateBase64);
++                }
+             }
+             catch (error) {
+                 lastError = error;
+@@ -4369,7 +4370,11 @@
      async function commitNewDocument(socket, workspaceId, docId, title, doc, creatorId) {
          const contentUpdateBase64 = Buffer.from(Y.encodeStateAsUpdate(doc)).toString("base64");
-+        if (embeddedSyncProtocol.getStore() === 2) {
-+            // Protocol 2 registers the page and its creator in the create transaction.
-+            await pushDocUpdateRaw(socket, workspaceId, docId, contentUpdateBase64, true, "create");
-+            return;
-+        }
          try {
-             await pushForDocumentCreation(socket, workspaceId, docId, contentUpdateBase64);
+-            await pushForDocumentCreation(socket, workspaceId, docId, contentUpdateBase64);
++            if (embeddedSyncProtocol.getStore() === 2) {
++                await pushDocUpdateRaw(socket, workspaceId, docId, contentUpdateBase64, true, "create");
++            } else {
++                await pushForDocumentCreation(socket, workspaceId, docId, contentUpdateBase64);
++            }
          }
-@@ -4751,7 +4756,7 @@
+         catch (error) {
+             await reconcileDocumentCreation(socket, {
+@@ -4389,7 +4394,7 @@
+             if (metadataUpdateBase64) {
+                 await pushForDocumentCreation(socket, workspaceId, workspaceId, metadataUpdateBase64);
+             }
+-            await ensureDocumentCreator(socket, workspaceId, docId, creatorId, creatorTransport);
++            if (embeddedSyncProtocol.getStore() !== 2) await ensureDocumentCreator(socket, workspaceId, docId, creatorId, creatorTransport);
+         }
+         catch (error) {
+             await reconcileDocumentCreation(socket, {
+@@ -4504,149 +4509,32 @@
+         if (!workspaceId) {
+             throw new Error("workspaceId is required. Provide it as a parameter or set AFFINE_WORKSPACE_ID in environment.");
+         }
+-        let data = null;
+-        let workspacePermissionError = null;
++        const { workspace: { docs } } = await defaults.listDocuments(workspaceId, parsed);
++        const { endpoint, cookie, bearer } = await getCookieAndEndpoint();
++        const socket = await connectWorkspaceSocket(wsUrlFromGraphQLEndpoint(endpoint), cookie, bearer);
++        const root = new Y.Doc();
+         try {
+-            data = await requestListDocsWithPublicFallback(gql, {
+-                workspaceId,
+-                first: parsed.first,
+-                offset: parsed.offset,
+-                after: parsed.after,
++            await joinWorkspace(socket, workspaceId);
++            const snapshot = await loadDoc(socket, workspaceId, workspaceId);
++            if (snapshot.missing) Y.applyUpdate(root, Buffer.from(snapshot.missing, "base64"));
++            const meta = root.getMap("meta");
++            const tags = getWorkspaceTagOptionMaps(meta).byId;
++            const pages = await defaults.readablePages(workspaceId, getWorkspacePageEntries(meta));
++            const metadata = new Map(pages.map(page => [page.id, page]));
++            const edges = docs.edges.map(({ cursor, node }) => {
++                const page = metadata.get(node.id);
++                return { cursor, node: { ...node, title: node.title ?? page?.title ?? null,
++                    tags: resolveTagLabels(getStringArray(page?.tagsArray), tags), inTrash: page?.inTrash ?? false } };
+             });
+-        }
+-        catch (error) {
+-            if (!isWorkspaceListDocsPermissionDenied(error)) {
+-                throw error;
+-            }
+-            workspacePermissionError = error;
+-        }
+-        const docs = data ? data.workspace.docs : undefined;
+-        const tagsByDocId = new Map();
+-        const titlesByDocId = new Map();
+-        const inTrashByDocId = new Map();
+-        let workspacePageCount = null;
+-        let workspacePageIds = null;
+-        let workspacePages = null;
+-        const deletedDocIds = acknowledgedDeletedDocs.idsFor(workspaceId);
+-        try {
+-            const { endpoint, cookie, bearer } = await getCookieAndEndpoint();
+-            const wsUrl = wsUrlFromGraphQLEndpoint(endpoint);
+-            const socket = await connectWorkspaceSocket(wsUrl, cookie, bearer);
+-            try {
+-                await joinWorkspace(socket, workspaceId);
+-                const snapshot = await loadDoc(socket, workspaceId, workspaceId);
+-                if (snapshot.missing) {
+-                    const wsDoc = new Y.Doc();
+-                    Y.applyUpdate(wsDoc, Buffer.from(snapshot.missing, "base64"));
+-                    const meta = wsDoc.getMap("meta");
+-                    const pages = getWorkspacePageEntries(meta);
+-                    workspacePages = pages;
+-                    workspacePageCount = pages.length;
+-                    workspacePageIds = new Set(pages.map(page => page.id));
+-                    for (const docId of deletedDocIds) {
+-                        if (workspacePageIds.has(docId)) {
+-                            deletedDocIds.delete(docId);
+-                            acknowledgedDeletedDocs.forget(workspaceId, docId);
+-                        }
+-                    }
+-                    const { byId } = getWorkspaceTagOptionMaps(meta);
+-                    for (const page of pages) {
+-                        if (page.title) {
+-                            titlesByDocId.set(page.id, page.title);
+-                        }
+-                        const tagEntries = getStringArray(page.tagsArray);
+-                        tagsByDocId.set(page.id, resolveTagLabels(tagEntries, byId));
+-                        inTrashByDocId.set(page.id, page.inTrash);
+-                    }
+-                }
+-                const graphEdges = Array.isArray(docs?.edges) ? docs.edges : [];
+-                if (workspacePageIds && graphEdges.length > workspacePageIds.size) {
+-                    for (const edge of graphEdges) {
+-                        const nodeId = edge?.node?.id;
+-                        if (typeof nodeId !== "string" || workspacePageIds.has(nodeId)) {
+-                            continue;
+-                        }
+-                        const edgeSnapshot = await loadDoc(socket, workspaceId, nodeId);
+-                        // Treat timestamp-only responses as deleted tombstones so list_docs can
+-                        // hide stale GraphQL edges after delete_doc eventually converges.
+-                        const edgeExists = Boolean(edgeSnapshot.missing || edgeSnapshot.state);
+-                        if (!edgeExists) {
+-                            deletedDocIds.add(nodeId);
+-                        }
+-                    }
+-                }
+-            }
+-            finally {
+-                socket.disconnect();
+-            }
+-        }
+-        catch (error) {
+-            if (workspacePermissionError) {
+-                throw workspacePermissionError;
+-            }
+-            // Keep list_docs available even when workspace snapshot fetch fails.
+-        }
+-        if (workspacePermissionError) {
+-            if (!workspacePages) {
+-                throw workspacePermissionError;
+-            }
+-            return text(buildWorkspaceListDocsFallbackConnection(workspaceId, workspacePages.map((page) => ({
+-                id: page.id,
+-                title: page.title,
+-                createdAt: page.createDate,
+-                updatedAt: page.updatedDate ?? page.createDate,
+-                tags: tagsByDocId.get(page.id) || [],
+-                inTrash: inTrashByDocId.get(page.id) ?? page.inTrash,
+-            })), parsed, deletedDocIds));
+-        }
+-        const mergedEdges = Array.isArray(docs?.edges)
+-            ? docs.edges.map((edge) => {
+-                const node = edge?.node;
+-                if (!node || typeof node.id !== "string") {
+-                    return edge;
+-                }
+-                return {
+-                    ...edge,
+-                    node: {
+-                        ...node,
+-                        title: titlesByDocId.get(node.id) || node.title,
+-                        tags: tagsByDocId.get(node.id) || [],
+-                        inTrash: inTrashByDocId.get(node.id) ?? false,
+-                    },
+-                };
+-            })
+-            : [];
+-        const filteredConnection = docs?.pageInfo
+-            ? filterWorkspaceListDocsConnection({
+-                totalCount: typeof docs.totalCount === "number" ? docs.totalCount : 0,
+-                pageInfo: docs.pageInfo,
+-                edges: mergedEdges,
+-            }, deletedDocIds)
+-            : null;
+-        const visibleEdges = filteredConnection?.edges ?? mergedEdges;
+-        const correctedTotalCount = typeof docs?.totalCount === "number" &&
+-            typeof workspacePageCount === "number" &&
+-            (deletedDocIds.size > 0 ||
+-                visibleEdges.length === workspacePageCount) &&
+-            workspacePageCount < docs.totalCount
+-            ? workspacePageCount
+-            : docs?.totalCount;
+-        const correctedPageInfo = docs?.pageInfo
+-            ? {
+-                ...(filteredConnection?.pageInfo ?? docs.pageInfo),
+-            }
+-            : docs?.pageInfo;
+-        const mergedDocs = {
+-            ...docs,
+-            totalCount: correctedTotalCount,
+-            pageInfo: correctedPageInfo,
+-            edges: visibleEdges,
+-        };
+-        return text(mergedDocs);
++            return text({ ...docs, edges });
++        } finally {
++            root.destroy();
++            socket.disconnect();
++        }
+     };
+     server.registerTool("list_docs", {
+         title: "List Documents",
+-        description: "List documents in a workspace (GraphQL), falling back to bounded workspace metadata when GraphQL document access is denied. Each doc includes an inTrash flag; fallback summary, public, and defaultRole values are null. GraphQL and fallback cursors are not interchangeable; restart pagination without after if a cursor is rejected.",
++        description: "List readable documents with pagination, tags, and trash state.",
+         inputSchema: {
+             workspaceId: WorkspaceId.optional(),
+             first: PageSize.optional(),
+@@ -4747,11 +4635,10 @@
+         try {
+             await joinWorkspace(socket, workspaceId);
+             const snapshot = await loadDoc(socket, workspaceId, workspaceId);
+-            const workspaceRoot = requireWorkspaceRootSnapshot(workspaceId, snapshot);
              const wsDoc = new Y.Doc();
-             Y.applyUpdate(wsDoc, Buffer.from(workspaceRoot, "base64"));
+-            Y.applyUpdate(wsDoc, Buffer.from(workspaceRoot, "base64"));
++            if (snapshot.missing) Y.applyUpdate(wsDoc, Buffer.from(snapshot.missing, "base64"));
              const meta = wsDoc.getMap("meta");
 -            const pages = getWorkspacePageEntries(meta);
 +            const pages = await defaults.readablePages(workspaceId, getWorkspacePageEntries(meta));
              const { byId } = getWorkspaceTagOptionMaps(meta);
              const baseUrl = affineBaseUrl(endpoint, gql.baseUrl);
              const filtered = pages
-@@ -4860,7 +4865,7 @@
+@@ -4856,11 +4743,10 @@
+         try {
+             await joinWorkspace(socket, workspaceId);
+             const snapshot = await loadDoc(socket, workspaceId, workspaceId);
+-            const workspaceRoot = requireWorkspaceRootSnapshot(workspaceId, snapshot);
              const wsDoc = new Y.Doc();
-             Y.applyUpdate(wsDoc, Buffer.from(workspaceRoot, "base64"));
+-            Y.applyUpdate(wsDoc, Buffer.from(workspaceRoot, "base64"));
++            if (snapshot.missing) Y.applyUpdate(wsDoc, Buffer.from(snapshot.missing, "base64"));
              const meta = wsDoc.getMap("meta");
 -            const pages = getWorkspacePageEntries(meta);
 +            const pages = await defaults.readablePages(workspaceId, getWorkspacePageEntries(meta));
              const matches = [];
              let truncated = false;
              for (const page of pages) {
-@@ -4937,7 +4942,7 @@
+@@ -4933,11 +4819,10 @@
+         try {
+             await joinWorkspace(socket, workspaceId);
+             const snapshot = await loadDoc(socket, workspaceId, workspaceId);
+-            const workspaceRoot = requireWorkspaceRootSnapshot(workspaceId, snapshot);
              const wsDoc = new Y.Doc();
-             Y.applyUpdate(wsDoc, Buffer.from(workspaceRoot, "base64"));
+-            Y.applyUpdate(wsDoc, Buffer.from(workspaceRoot, "base64"));
++            if (snapshot.missing) Y.applyUpdate(wsDoc, Buffer.from(snapshot.missing, "base64"));
              const meta = wsDoc.getMap("meta");
 -            const pages = getWorkspacePageEntries(meta);
 +            const pages = await defaults.readablePages(workspaceId, getWorkspacePageEntries(meta));
@@ -89,15 +311,16 @@ diff --git a/dist/ws.js b/dist/ws.js
  import { createHash } from "node:crypto";
  import { captureDocUpdate } from "./util/docUpdate.js";
  import { io } from "socket.io-client";
-@@ -5,6 +6,7 @@
+@@ -5,6 +6,8 @@
  import * as Y from "yjs";
  import { ToolFailure } from "./util/mcp.js";
  import { activeDocumentMutation } from "./util/documentMutation.js";
++export const embeddedSyncOrigin = new AsyncLocalStorage();
 +export const embeddedSyncProtocol = new AsyncLocalStorage();
  const socketStates = new WeakMap();
  const WS_CONNECT_TIMEOUT_MS = Number(process.env.AFFINE_WS_CONNECT_TIMEOUT_MS || 10000);
  const WS_ACK_TIMEOUT_MS = Number(process.env.AFFINE_WS_ACK_TIMEOUT_MS || 10000);
-@@ -99,7 +101,7 @@
+@@ -99,7 +102,7 @@
  /** Reject protocol-2 mutations before a tool can change local or remote state. */
  export function assertSyncWritable(socket) {
      const protocol = socket ? socketState(socket).settings.protocolVersion : Number(process.env.AFFINE_WS_PROTOCOL_VERSION || '1');
@@ -106,7 +329,16 @@ diff --git a/dist/ws.js b/dist/ws.js
          throw new ToolFailure('Protocol 2 is read-only in this client. Writes require AFFiNE lifecycle registration, which is not supported. Use protocol 1 only on workspaces whose lifecycle is inactive.', 'sync_protocol_unsupported');
      }
  }
-@@ -297,8 +299,8 @@
+@@ -277,7 +280,7 @@
+     });
+ }
+ export function wsUrlFromGraphQLEndpoint(endpoint) {
+-    const url = new URL(endpoint);
++    const url = new URL(embeddedSyncOrigin.getStore() ?? endpoint);
+     if (url.protocol === 'https:') {
+         url.protocol = 'wss:';
+     }
+@@ -297,8 +300,8 @@
          extraHeaders['Cookie'] = cookie;
      if (bearer)
          extraHeaders['Authorization'] = `Bearer ${bearer}`;
@@ -117,7 +349,7 @@ diff --git a/dist/ws.js b/dist/ws.js
      return new Promise((resolve, reject) => {
          let settled = false;
          const socket = io(wsUrl, {
-@@ -421,13 +423,14 @@
+@@ -421,13 +424,14 @@
          return true;
      }
  }
@@ -135,7 +367,7 @@ diff --git a/dist/ws.js b/dist/ws.js
          }, (ack) => {
              const message = ackErrorMessage(ack, "push-doc-update failed");
              if (message)
-@@ -559,7 +562,7 @@
+@@ -559,7 +563,7 @@
      const timestamp = await pushDocUpdateRaw(socket, workspaceId, docId, updateBase64, requireAcknowledgement);
      if (trackedPageWrite)
          mutation.recordUpdate(updateBase64);

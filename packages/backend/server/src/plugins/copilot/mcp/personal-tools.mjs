@@ -1,6 +1,12 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { GraphQLClient } from 'affine-mcp-server/dist/graphqlClient.js';
-import { embeddedSyncProtocol } from 'affine-mcp-server/dist/ws.js';
+import {
+  connectWorkspaceSocket,
+  embeddedSyncOrigin,
+  embeddedSyncProtocol,
+  joinWorkspace,
+  wsUrlFromGraphQLEndpoint,
+} from 'affine-mcp-server/dist/ws.js';
 import {
   coordinateTool,
   currentDocumentRevision,
@@ -32,6 +38,7 @@ const clients = new AsyncLocalStorage();
 export function personalTools({
   baseUrl,
   publicUrl = baseUrl,
+  syncOrigin = baseUrl,
   version,
   writable,
   withSession,
@@ -39,7 +46,6 @@ export function personalTools({
   listWorkspaces,
   readableDocuments,
   syncProtocol,
-  applyLifecycle,
 }) {
   const tools = [];
   const endpoint = baseUrl + '/graphql';
@@ -65,15 +71,17 @@ export function personalTools({
   }
   async function asCaller(handler) {
     const protocol = await syncProtocol();
-    return embeddedSyncProtocol.run(protocol, () =>
-      withSession(cookie =>
-        clients.run(
-          new GraphQLClient({
-            endpoint,
-            baseUrl,
-            headers: { Cookie: cookie, 'x-affine-version': version },
-          }),
-          handler
+    return embeddedSyncOrigin.run(syncOrigin, () =>
+      embeddedSyncProtocol.run(protocol, () =>
+        withSession(cookie =>
+          clients.run(
+            new GraphQLClient({
+              endpoint,
+              baseUrl,
+              headers: { Cookie: cookie, 'x-affine-version': version },
+            }),
+            handler
+          )
         )
       )
     );
@@ -113,16 +121,6 @@ export function personalTools({
       ].includes(name)
         ? 'id'
         : 'workspaceId';
-      // The normal workspace document connection applies Doc.Read before pagination.
-      if (name === 'list_docs') {
-        handler = async ({ workspaceId, ...pagination }) => {
-          const { workspace } = await gql.request(
-            'query($workspaceId:String!,$pagination:PaginationInput!){workspace(id:$workspaceId){recentlyUpdatedDocs(pagination:$pagination){totalCount pageInfo{hasNextPage hasPreviousPage startCursor endCursor} edges{cursor node{id title summary createdAt updatedAt public defaultRole}}}}}',
-            { workspaceId, pagination }
-          );
-          return result(workspace.recentlyUpdatedDocs);
-        };
-      }
       if (['delete_doc', 'trash_doc', 'restore_doc'].includes(name)) {
         const legacyHandler = handler;
         handler = async (args, extra) => {
@@ -146,8 +144,29 @@ export function personalTools({
               );
           }
           const lifecycle = name.split('_')[0];
-          const ack = await applyLifecycle(workspaceId, docId, lifecycle);
-          return result({ workspaceId, docId, lifecycle, ...ack });
+          const { cookie } = await gql.getConnectionAuth();
+          const socket = await connectWorkspaceSocket(
+            wsUrlFromGraphQLEndpoint(endpoint),
+            cookie
+          );
+          try {
+            await joinWorkspace(socket, workspaceId, version);
+            const ack = await socket
+              .timeout(10000)
+              .emitWithAck('space:doc-lifecycle', {
+                spaceType: 'workspace',
+                spaceId: workspaceId,
+                docId,
+                lifecycle,
+              });
+            if (!ack?.data || ack.error)
+              throw new Error(
+                ack?.error?.message ?? 'Document lifecycle change failed'
+              );
+            return result({ workspaceId, docId, lifecycle, ...ack.data });
+          } finally {
+            socket.disconnect();
+          }
         };
       }
       const coordinated = coordinateTool(name, shape, handler, {
@@ -175,9 +194,17 @@ export function personalTools({
     },
   };
   const defaults = {
+    listDocuments(workspaceId, { first, offset, after }) {
+      return gql.request(
+        'query($workspaceId:String!,$pagination:PaginationInput!){workspace(id:$workspaceId){docs:recentlyUpdatedDocs(pagination:$pagination){totalCount pageInfo{hasNextPage hasPreviousPage startCursor endCursor} edges{cursor node{workspaceId id title summary createdAt updatedAt public defaultRole}}}}}',
+        { workspaceId, pagination: { first, offset, after } }
+      );
+    },
     async readablePages(workspaceId, pages) {
       const metadata = new Map(pages.map(page => [page.id, page]));
-      return (await readableDocuments(workspaceId)).map(row => {
+      return (
+        await readableDocuments(workspaceId, embeddedSyncProtocol.getStore())
+      ).map(row => {
         const page = metadata.get(row.id);
         return {
           ...page,

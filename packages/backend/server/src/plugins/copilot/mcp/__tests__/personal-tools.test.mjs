@@ -180,16 +180,38 @@ test('title search filters hidden metadata before counting and pagination on act
 test('active workspaces register new documents with a create intent and use native lifecycle changes', async t => {
   const pushes = [];
   const actions = [];
-  const http = createServer((_req, res) => {
+  const root = new Y.Doc();
+  const gqlHttp = createServer((_req, res) => {
     res.setHeader('content-type', 'application/json');
     res.end(JSON.stringify({ data: { currentUser: { id: 'caller' } } }));
   });
+  await new Promise(resolve => gqlHttp.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => gqlHttp.close(resolve)));
+  const http = createServer();
   const io = new Server(http);
   io.on('connection', socket => {
     socket.on('space:join-batch', ({ protocolVersion }, ack) =>
       ack({ data: { success: protocolVersion === 2, protocolVersion } })
     );
+    socket.on('space:load-doc', ({ docId }, ack) => {
+      ack({
+        data:
+          docId === 'ws'
+            ? {
+                missing: Buffer.from(Y.encodeStateAsUpdate(root)).toString(
+                  'base64'
+                ),
+              }
+            : {},
+      });
+    });
+    socket.on('space:doc-lifecycle', ({ spaceId, docId, lifecycle }, ack) => {
+      actions.push([spaceId, docId, lifecycle]);
+      ack({ data: { timestamp: 2 } });
+    });
     socket.on('space:push-doc-update', (payload, ack) => {
+      if (payload.docId === 'ws')
+        Y.applyUpdate(root, Buffer.from(payload.update, 'base64'));
       pushes.push(payload);
       ack({ data: { accepted: true, created: true, timestamp: 1 } });
     });
@@ -197,16 +219,13 @@ test('active workspaces register new documents with a create intent and use nati
   await new Promise(resolve => http.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise(resolve => io.close(resolve)));
   const tools = personalTools({
-    baseUrl: `http://127.0.0.1:${http.address().port}`,
+    baseUrl: `http://127.0.0.1:${gqlHttp.address().port}`,
+    syncOrigin: `http://127.0.0.1:${http.address().port}`,
     version: '0.27.5',
     writable: true,
     syncProtocol: async () => 2,
     authorize: async () => {},
     withSession: fn => fn('affine_session=caller'),
-    applyLifecycle: async (...args) => {
-      actions.push(args);
-      return { timestamp: 2 };
-    },
   });
   const exec = (name, args) =>
     tools
@@ -220,8 +239,13 @@ test('active workspaces register new documents with a create intent and use nati
   assert.ok(id);
   assert.deepEqual(
     pushes.map(({ docId, intent }) => ({ docId, intent })),
-    [{ docId: id, intent: 'create' }]
+    [
+      { docId: id, intent: 'create' },
+      { docId: 'ws', intent: 'update' },
+    ]
   );
+  const properties = await exec('list_doc_properties', { docId: id });
+  assert.equal(JSON.parse(properties.content[0].text).docId, id);
   await exec('trash_doc', { docId: id });
   await exec('restore_doc', { docId: id });
   await assert.rejects(
@@ -232,4 +256,77 @@ test('active workspaces register new documents with a create intent and use nati
     actions,
     ['trash', 'restore', 'delete'].map(op => ['ws', id, op])
   );
+});
+
+test('list_docs preserves the authorized page and both generations of trash metadata', async t => {
+  const root = new Y.Doc();
+  const pages = new Y.Array();
+  root.getMap('meta').set('pages', pages);
+  const page = new Y.Map();
+  page.set('id', 'visible');
+  page.set('inTrash', true);
+  pages.push([page]);
+  const http = createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const { query } = JSON.parse(Buffer.concat(chunks));
+    assert.match(query, /recentlyUpdatedDocs/);
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(
+      JSON.stringify({
+        data: {
+          workspace: {
+            docs: {
+              totalCount: 1,
+              pageInfo: { hasNextPage: false },
+              edges: [
+                { cursor: 'page', node: { id: 'visible', workspaceId: 'ws' } },
+              ],
+            },
+          },
+        },
+      })
+    );
+  });
+  const io = new Server(http);
+  io.on('connection', socket => {
+    socket.on('space:join-batch', ({ protocolVersion }, ack) =>
+      ack({ data: { success: true, protocolVersion } })
+    );
+    socket.on('space:load-doc', (_req, ack) =>
+      ack({
+        data: {
+          missing: Buffer.from(Y.encodeStateAsUpdate(root)).toString('base64'),
+        },
+      })
+    );
+  });
+  await new Promise(resolve => http.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => io.close(resolve)));
+  for (const protocol of [1, 2]) {
+    const tool = personalTools({
+      baseUrl: `http://127.0.0.1:${http.address().port}`,
+      writable: false,
+      syncProtocol: async () => protocol,
+      withSession: fn => fn('affine_session=caller'),
+      authorize: async () => {},
+      readableDocuments: async (_, actualProtocol) => {
+        assert.equal(actualProtocol, protocol);
+        return [{ id: 'visible', inTrash: protocol === 2 ? false : undefined }];
+      },
+    }).find(tool => tool.name === 'list_docs');
+    const output = await tool.execute(
+      { workspaceId: 'ws' },
+      { signal: new AbortController().signal }
+    );
+    const { totalCount, edges } = JSON.parse(output.content[0].text);
+    assert.equal(totalCount, 1);
+    assert.deepEqual(edges[0].node, {
+      id: 'visible',
+      workspaceId: 'ws',
+      title: null,
+      tags: [],
+      inTrash: protocol === 1,
+    });
+  }
 });

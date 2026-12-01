@@ -24,7 +24,12 @@ import { McpCredentialService } from '../../plugins/copilot/mcp/credential';
 import { WorkspaceMcpProvider } from '../../plugins/copilot/mcp/provider';
 import { CopilotStorage } from '../../plugins/copilot/storage';
 import { installMockCopilotRuntime } from '../mocks';
-import { createTestingApp, createWorkspace, type TestingApp } from '../utils';
+import {
+  acceptInviteById,
+  createTestingApp,
+  createWorkspace,
+  type TestingApp,
+} from '../utils';
 import {
   chatWithImages,
   chatWithText,
@@ -400,8 +405,8 @@ test('MCP credentials remain endpoint-bound through rotate, revoke and expiry', 
     id: string;
   }[];
   t.deepEqual(
-    new Set(workspaces.map(workspace => workspace.id)),
-    new Set([target.id, other.id])
+    workspaces.map(workspace => workspace.id).sort(),
+    [target.id, other.id].sort()
   );
   await credentials.revoke(personal.credential.id, user.id, null);
   await t.throwsAsync(credentials.authenticate(personal.token, null));
@@ -473,11 +478,15 @@ test('one personal credential follows the caller across workspace membership cha
       expirationDays: 30,
     })
   ).token;
-  const call = async (name: string, args: Record<string, unknown>) =>
+  const call = async (
+    name: string,
+    args: Record<string, unknown>,
+    bearer = token
+  ) =>
     (
       await app
         .POST('/api/mcp')
-        .set('Authorization', `Bearer ${token}`)
+        .set('Authorization', `Bearer ${bearer}`)
         .send({
           jsonrpc: '2.0',
           id: 1,
@@ -489,6 +498,117 @@ test('one personal credential follows the caller across workspace membership cha
   for (const { id } of [first, second]) {
     const response = await call('list_members', { workspaceId: id });
     t.is(JSON.parse(response.result.content[0].text)[0].id, user.id);
+  }
+  if (env.selfhosted) {
+    await app.get(PrismaClient).user.update({
+      where: { id: user.id },
+      data: { emailVerifiedAt: new Date() },
+    });
+    for (const { id } of [first, second]) {
+      for (let n = 0; n < 4; n++) {
+        const existing = await models.user.create({
+          email: `existing-${randomUUID()}@example.com`,
+          password: '123456',
+        });
+        await models.workspaceMember.setActive(
+          id,
+          existing.id,
+          WorkspaceRole.Collaborator
+        );
+      }
+      const invitee = await app.signupV1();
+      const emails = [invitee.email];
+      const invitation = await call('invite_members', {
+        workspaceId: id,
+        emails,
+      });
+      t.falsy(invitation.error, JSON.stringify(invitation.error));
+      const { inviteMembers } = JSON.parse(invitation.result.content[0].text);
+      t.is(inviteMembers.length, emails.length);
+      t.true(
+        inviteMembers.every(
+          (entry: { inviteId?: string; error?: string }) =>
+            entry.inviteId && !entry.error
+        )
+      );
+      t.true(await acceptInviteById(app, id, inviteMembers[0].inviteId));
+      t.is(
+        await app
+          .get(PrismaClient)
+          .workspaceMember.count({
+            where: { workspaceId: id, state: 'active' },
+          }),
+        6
+      );
+    }
+    const colleague = await models.user.create({
+      email: `admin-${randomUUID()}@example.com`,
+      password: '123456',
+    });
+    for (const member of [peer, colleague]) {
+      await models.workspaceMember.setActive(
+        first.id,
+        member.id,
+        WorkspaceRole.Collaborator
+      );
+      const assigned = await call('set_member_role', {
+        workspaceId: first.id,
+        userId: member.id,
+        permission: 'Admin',
+      });
+      t.falsy(assigned.error, JSON.stringify(assigned.error));
+    }
+    t.is(
+      await app.get(PrismaClient).workspaceMember.count({
+        where: { workspaceId: first.id, role: 'admin', state: 'active' },
+      }),
+      2
+    );
+    const admins = await Promise.all(
+      [peer, colleague].map(
+        async account =>
+          (
+            await credentials.create({
+              userId: account.id,
+              workspaceId: null,
+              name: 'Administrator access',
+              accessMode: McpAccessMode.READ_WRITE,
+              expirationDays: 30,
+            })
+          ).token
+      )
+    );
+    const canManage = async (bearer: string) => {
+      const access = await call('list_workspaces', {}, bearer);
+      const workspaces: { id: string; permissions: Record<string, boolean> }[] =
+        JSON.parse(access.result.content[0].text);
+      return workspaces.find(entry => entry.id === first.id)?.permissions[
+        'Workspace.Users.Manage'
+      ];
+    };
+    t.true(await canManage(admins[0]));
+    t.true(await canManage(admins[1]));
+    const demote = await call('set_member_role', {
+      workspaceId: first.id,
+      userId: peer.id,
+      permission: 'Collaborator',
+    });
+    t.falsy(demote.error);
+    t.false(await canManage(admins[0]));
+    t.true(await canManage(admins[1]));
+    const created = await call('create_doc', {
+      workspaceId: first.id,
+      title: 'MCP integration',
+    });
+    t.falsy(created.error, JSON.stringify(created.error));
+    t.falsy(created.result.isError, JSON.stringify(created.result.content));
+    const docId = created.result.structuredContent.docId;
+    t.truthy(docId);
+    for (const name of ['list_doc_properties', 'trash_doc', 'restore_doc']) {
+      const response = await call(name, { workspaceId: first.id, docId });
+      t.falsy(response.error, JSON.stringify(response.error));
+      t.falsy(response.result.isError, JSON.stringify(response.result.content));
+    }
   }
   t.truthy((await call('list_members', { workspaceId: shared.id })).error);
   await models.workspaceMember.setActive(
@@ -510,10 +630,8 @@ test('one personal credential follows the caller across workspace membership cha
       })
     ).error
   );
-  await app
-    .get(PrismaClient)
-    .workspaceMember.deleteMany({
-      where: { workspaceId: shared.id, userId: user.id },
-    });
+  await app.get(PrismaClient).workspaceMember.deleteMany({
+    where: { workspaceId: shared.id, userId: user.id },
+  });
   t.truthy((await call('list_members', { workspaceId: shared.id })).error);
 });

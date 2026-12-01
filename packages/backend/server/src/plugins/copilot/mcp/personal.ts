@@ -100,8 +100,12 @@ export class PersonalMcpProvider {
             ''
           ),
         publicUrl: this.urls.baseUrl,
+        syncOrigin:
+          env.flavors.sync || env.flavors.front ? undefined : this.urls.origin,
         version: env.version,
-        writable: mode === McpAccessMode.READ_WRITE,
+        writable:
+          mode === McpAccessMode.READ_WRITE &&
+          (env.selfhosted || env.dev || env.namespaces.canary),
         withSession: run => this.withSession(userId, run),
         listWorkspaces: async includeProfile => {
           const memberships = await this.db.workspaceMember.findMany({
@@ -128,15 +132,7 @@ export class PersonalMcpProvider {
         },
         syncProtocol: async () =>
           (await this.runtime.getWorkspaceLifecycleActiveV1()) ? 2 : 1,
-        applyLifecycle: (workspaceId, docId, lifecycle) =>
-          this.runtime.executeDomainCommandV1({
-            command: 'apply_doc_lifecycle',
-            actorUserId: userId,
-            workspaceId,
-            docId,
-            lifecycle,
-          }),
-        readableDocuments: async workspaceId => {
+        readableDocuments: async (workspaceId, protocol) => {
           const { docs } = await this.runtime.getWorkspaceStateV1(
             workspaceId,
             userId
@@ -150,7 +146,7 @@ export class PersonalMcpProvider {
             id: doc.docId,
             title: titles.get(doc.docId) ?? null,
             updatedDate: doc.timestamp,
-            inTrash: doc.lifecycle === 'trashed',
+            inTrash: protocol === 2 ? doc.lifecycle === 'trashed' : undefined,
           }));
         },
         authorize: (name, workspaceId, args, readOnly) =>
@@ -170,6 +166,7 @@ export class PersonalMcpProvider {
         userSessions: {
           create: {
             userId,
+            renewable: false,
             signInClientVersion: env.version,
             expiresAt: new Date(Date.now() + 5 * 60_000),
           },

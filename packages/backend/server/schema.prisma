@@ -93,6 +93,7 @@ model UserSession {
   sessionId            String    @map("session_id") @db.VarChar
   userId               String    @map("user_id") @db.VarChar
   expiresAt            DateTime? @map("expires_at") @db.Timestamptz(3)
+  renewable            Boolean   @default(true)
   signInClientVersion  String?   @map("sign_in_client_version") @db.VarChar
   refreshClientVersion String?   @map("refresh_client_version") @db.VarChar
   createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
